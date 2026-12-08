@@ -1,12 +1,7 @@
-"""Build HolyWarAnniversaryFinal_Bots.w3x from a read-only original .w3x + data/bot_archetypes.json."""
+"""Build unified HolyWarAnniversaryFinal_Bots.w3x from a read-only original .w3x + data/bot_archetypes.json."""
 from __future__ import annotations
 
 import argparse
-import io
-import json
-import re
-import struct
-import sys
 from datetime import datetime, timezone
 import io
 import json
@@ -15,14 +10,13 @@ import struct
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
 from project_config import (
     BASE_MAP_SHA256,
     VARIANTS,
-    MapVariant,
     SemVer,
     atomic_write_bytes,
     atomic_write_text,
@@ -49,52 +43,14 @@ def _import_wc3_blp():
     return blp
 
 
-def apply_unlimited_banner(im: Image.Image) -> Image.Image:
-    orig_mode = im.mode
-    base = im.convert("RGBA")
-    w, h = base.size
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
-    border = max(3, w // 64)
-    y0 = int(h * 0.64)
-    y1 = h - border
-    gold = (255, 204, 48, 255)
-    draw.rectangle([0, y0, w, h], fill=(16, 8, 12, 222))
-    draw.rectangle([0, 0, w - 1, h - 1], outline=gold, width=border)
-    draw.line([(0, y0), (w, y0)], fill=gold, width=max(2, h // 100))
-
-    font_path = r"C:\Windows\Fonts\impact.ttf"
-    f_top = ImageFont.truetype(font_path, int(h * 0.105))
-    f_bot = ImageFont.truetype(font_path, int(h * 0.165))
-    sw_top = max(2, h // 96)
-    sw_bot = max(3, h // 64)
-
-    t1, t2 = "HOLY WAR", "UNLIMITED"
-    b1 = draw.textbbox((0, 0), t1, font=f_top, stroke_width=sw_top)
-    b2 = draw.textbbox((0, 0), t2, font=f_bot, stroke_width=sw_bot)
-    w1, h1 = b1[2] - b1[0], b1[3] - b1[1]
-    w2, h2 = b2[2] - b2[0], b2[3] - b2[1]
-    gap = max(2, h // 64)
-    top_y = y0 + max(2, (y1 - y0 - (h1 + gap + h2)) // 2)
-
-    draw.text(((w - w1) // 2 - b1[0], top_y - b1[1]), t1, font=f_top, fill=(255, 248, 225, 255), stroke_width=sw_top, stroke_fill=(0, 0, 0, 255))
-    draw.text(((w - w2) // 2 - b2[0], top_y + h1 + gap - b2[1]), t2, font=f_bot, fill=(255, 208, 32, 255), stroke_width=sw_bot, stroke_fill=(0, 0, 0, 255))
-
-    composited = Image.alpha_composite(base, overlay)
-    return composited if orig_mode == "RGBA" else composited.convert(orig_mode)
-
-
-def build_loading_blp(png_path: Path, unlimited_banner: bool = False) -> bytes:
+def build_loading_blp(png_path: Path) -> bytes:
     blp = _import_wc3_blp()
     with Image.open(png_path) as src:
         im = src.convert("RGBA").resize((512, 512), Image.Resampling.LANCZOS)
-    if unlimited_banner:
-        im = apply_unlimited_banner(im)
     return blp.encode(im, compression=0, quality=90, mipmaps=True, alpha_bits=8)
 
 
-def build_preview_tga(png_path: Path, unlimited_banner: bool = False) -> bytes:
+def build_preview_tga(png_path: Path) -> bytes:
     with Image.open(png_path) as src:
         im = src.convert("RGB")
         w, h = im.size
@@ -104,8 +60,6 @@ def build_preview_tga(png_path: Path, unlimited_banner: bool = False) -> bytes:
             top = (h - side) // 2
             im = im.crop((left, top, left + side, top + side))
         im = im.resize((256, 256), Image.Resampling.LANCZOS)
-    if unlimited_banner:
-        im = apply_unlimited_banner(im)
     buf = io.BytesIO()
     im.save(buf, format="TGA", compression=None)
     return buf.getvalue()
@@ -138,6 +92,11 @@ def build_jass_globals(version: str | None = None) -> str:
         "integer array udg_hwArchTech2",
         "integer array udg_hwArchTech3",
         "boolean udg_hwTableReady=false",
+        "boolean udg_hwUnlimitedMode=false",
+        "boolean udg_hwUnlimitedApplied=false",
+        "boolean udg_hwModeConfirmed=false",
+        "unit udg_hwUnlimCircle=null",
+        "texttag udg_hwUnlimTag=null",
     ])
 
 
@@ -649,10 +608,176 @@ endif
 call TriggerExecute(gg_trg_ModeConfirm)
 endfunction
 
+function HWUnlim_UpdateModeUI takes nothing returns nothing
+local string msg=""
+if udg_hwUnlimCircle!=null then
+if udg_hwUnlimitedMode then
+call SetUnitColor(udg_hwUnlimCircle,PLAYER_COLOR_RED)
+else
+call SetUnitColor(udg_hwUnlimCircle,ConvertPlayerColor(12))
+endif
+endif
+if udg_hwUnlimTag!=null then
+if udg_hwUnlimitedMode then
+set msg="|cffffcc00Unlimited Mode|r - |cff00ff00ON|r (no caps or tech reqs)"
+else
+set msg="|cffffcc00Unlimited Mode|r - |cffaaaaaaOFF|r (walk in, press U, or -unlim)"
+endif
+call SetTextTagTextBJ(udg_hwUnlimTag,msg,10.00)
+endif
+endfunction
+
+function HWUnlim_TogglePreGame takes nothing returns nothing
+if udg_hwModeConfirmed then
+return
+endif
+set udg_hwUnlimitedMode=not udg_hwUnlimitedMode
+call HWUnlim_UpdateModeUI()
+if udg_hwUnlimitedMode then
+call DisplayTimedTextToForce(GetPlayersAll(),8.00,"|cffffcc00Unlimited Mode:|r |cff00ff00ON|r")
+else
+call DisplayTimedTextToForce(GetPlayersAll(),8.00,"|cffffcc00Unlimited Mode:|r |cffff4444OFF|r")
+endif
+endfunction
+
+function HWUnlim_ApplyForPlayer takes player p returns nothing
+local integer i=0
+local integer sl=0
+local real sx=0.0
+local real sy=0.0
+local unit u=null
+if GetPlayerSlotState(p)!=PLAYER_SLOT_STATE_PLAYING then
+return
+endif
+loop
+exitwhen i>60
+if udg_UniqueUnits[i]!=0 then
+call SetPlayerTechMaxAllowed(p,udg_UniqueUnits[i],-1)
+endif
+set i=i+1
+endloop
+call SetPlayerTechMaxAllowed(p,'e009',-1)
+call SetPlayerTechMaxAllowed(p,'h015',-1)
+call SetPlayerTechMaxAllowed(p,'n016',-1)
+call SetPlayerTechMaxAllowed(p,'n00O',-1)
+call SetPlayerTechMaxAllowed(p,'e00H',-1)
+call SetPlayerTechMaxAllowed(p,'e00B',-1)
+call SetPlayerTechMaxAllowed(p,'u00R',-1)
+call SetPlayerTechMaxAllowed(p,'h01N',-1)
+call SetPlayerTechMaxAllowed(p,'o01H',-1)
+call SetPlayerTechMaxAllowed(p,'e00X',-1)
+call SetPlayerTechMaxAllowed(p,'e011',-1)
+call SetPlayerTechMaxAllowed(p,'u010',-1)
+call SetPlayerTechMaxAllowed(p,'u00L',-1)
+call SetPlayerTechMaxAllowed(p,'u00E',-1)
+call SetPlayerTechMaxAllowed(p,'u00G',-1)
+call SetPlayerTechMaxAllowed(p,'u007',-1)
+set sl=GetPlayerStartLocation(p)
+set sx=GetStartLocationX(sl)
+set sy=GetStartLocationY(sl)
+if GetPlayerTechCount(p,'h99U',true)==0 then
+set u=CreateUnit(p,'h99U',sx,sy,bj_UNIT_FACING)
+set u=null
+endif
+if GetPlayerTechCount(p,'h00Z',true)==0 then
+set u=CreateUnit(p,'h00Z',sx,sy,bj_UNIT_FACING)
+set u=null
+endif
+call ForceRemovePlayerSimple(p,udg_pg250value)
+call SetPlayerTechResearched(p,'R006',1)
+call SetPlayerTechResearched(p,'R010',1)
+endfunction
+
+function HWUnlim_Activate takes nothing returns nothing
+local integer i=0
+if udg_hwUnlimitedApplied then
+return
+endif
+set udg_hwUnlimitedMode=true
+set udg_hwUnlimitedApplied=true
+loop
+exitwhen i>5
+call HWUnlim_ApplyForPlayer(Player(i))
+set i=i+1
+endloop
+call DisplayTimedTextToForce(GetPlayersAll(),15.00,"|cffffcc00Unlimited Mode ENABLED|r - all unit caps, warrior prerequisites, and Blacksmith 250-value limits removed!")
+endfunction
+
+function HWUnlim_OnCircleEnter takes nothing returns nothing
+if GetUnitTypeId(GetTriggerUnit())=='hrdh' and not udg_hwModeConfirmed then
+call HWUnlim_TogglePreGame()
+endif
+endfunction
+
+function HWUnlim_OnAbilityCast takes nothing returns nothing
+if GetSpellAbilityId()=='A99U' and not udg_hwModeConfirmed then
+call HWUnlim_TogglePreGame()
+endif
+endfunction
+
+function HWUnlim_OnChat takes nothing returns nothing
+local string s=StringCase(GetEventPlayerChatString(),false)
+if s!="-unlim" and s!="-unlimited" then
+return
+endif
+if not udg_hwModeConfirmed then
+call HWUnlim_TogglePreGame()
+elseif not udg_hwUnlimitedApplied then
+call HWUnlim_Activate()
+else
+call DisplayTimedTextToForce(GetPlayersAll(),6.00,"|cffffcc00Unlimited Mode|r is already enabled.")
+endif
+endfunction
+
+function HWUnlim_InitModeUI takes nothing returns nothing
+local trigger trCircle=CreateTrigger()
+local trigger trCast=CreateTrigger()
+local trigger trChat=CreateTrigger()
+local player host=Player(0)
+local integer i=0
+if GetPlayerController(host)!=MAP_CONTROL_USER or GetPlayerSlotState(host)!=PLAYER_SLOT_STATE_PLAYING then
+loop
+exitwhen i>5
+if GetPlayerController(Player(i))==MAP_CONTROL_USER and GetPlayerSlotState(Player(i))==PLAYER_SLOT_STATE_PLAYING then
+set host=Player(i)
+exitwhen true
+endif
+set i=i+1
+endloop
+endif
+set udg_hwUnlimCircle=CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE),'ncp3',-2752.0,3456.0,270.0)
+call CreateTextTagLocBJ("",OffsetLocation(GetUnitLoc(udg_hwUnlimCircle),-256.0,128.0),0,10.00,100,100,100,0)
+set udg_hwUnlimTag=GetLastCreatedTextTag()
+call HWUnlim_UpdateModeUI()
+call TriggerRegisterUnitInRangeSimple(trCircle,100.00,udg_hwUnlimCircle)
+call TriggerAddAction(trCircle,function HWUnlim_OnCircleEnter)
+call TriggerRegisterAnyUnitEventBJ(trCast,EVENT_PLAYER_UNIT_SPELL_EFFECT)
+call TriggerAddAction(trCast,function HWUnlim_OnAbilityCast)
+call TriggerRegisterPlayerChatEvent(trChat,host,"-unlim",false)
+call TriggerAddAction(trChat,function HWUnlim_OnChat)
+call DisplayTimedTextToForce(GetPlayersAll(),15.00,"|cff00ff00HINT|r - Press |cffffcc00U|r, enter Unlimited circle, or type |cffffcc00-unlim|r to enable Unlimited Mode.")
+set trCircle=null
+set trCast=null
+set trChat=null
+set host=null
+endfunction
+
+function HWUnlim_OnModeConfirm takes nothing returns nothing
+set udg_hwModeConfirmed=true
+if udg_hwUnlimTag!=null then
+call DestroyTextTagBJ(udg_hwUnlimTag)
+set udg_hwUnlimTag=null
+endif
+if udg_hwUnlimitedMode then
+call HWUnlim_Activate()
+endif
+endfunction
+
 function HWBot_HandleModeSelect takes nothing returns nothing
 local integer i=1
 local player human=null
 local player p=null
+call HWUnlim_InitModeUI()
 if not HWBot_IsBot(Player(0)) then
 return
 endif
@@ -799,8 +924,8 @@ endfunction
 def patch_war3map_j(j_text: str, archetypes: list[dict], version: str | None = None) -> str:
     j_text = j_text.replace("\r\n", "\n").replace("\r", "\n")
 
-    # Sanity check: no duplicate udg_hw / HWTourn symbols
-    for sym in ("udg_hwBotActive", "HWBot_InitAll", "HWBot_OnRoundEnd", "HWBot_HandleModeSelect", "HWTourn_AppendFixedRounds"):
+    # Sanity check: no duplicate udg_hw / HWTourn / HWUnlim symbols
+    for sym in ("udg_hwBotActive", "HWBot_InitAll", "HWBot_OnRoundEnd", "HWBot_HandleModeSelect", "HWTourn_AppendFixedRounds", "HWUnlim_Activate"):
         if sym in j_text:
             raise RuntimeError(f"Symbol {sym} already exists in war3map.j")
 
@@ -931,18 +1056,41 @@ def patch_war3map_j(j_text: str, archetypes: list[dict], version: str | None = N
     assert old_em in j_text, "Missing Trig_test_endlessTornament_Actions"
     j_text = j_text.replace(old_em, new_em, 1)
 
+    # 8. Runtime Unlimited Mode hooks (ModeConfirm, Set_Unique_Units, GetSoldierUpgrade, SellUnit)
+    pat_mc = r"(function Trig_ModeConfirm_Actions takes nothing returns nothing\n.*?)(\nendfunction)"
+    j_text, n = re.subn(pat_mc, lambda m: m.group(1) + "\ncall HWUnlim_OnModeConfirm()" + m.group(2), j_text, count=1, flags=re.S)
+    assert n == 1, "Failed to hook Trig_ModeConfirm_Actions"
+
+    pat_suu = (
+        r"(function Trig_Set_Unique_Units_Actions takes nothing returns nothing\n"
+        r".*?set udg_UniqueUnits\[60\]='h02H'\n)"
+        r"(set bj_forLoopAIndex=0\n.*?call ForForce\(GetPlayersAll\(\),function Trig_Set_Unique_Units_Func079A\)\n)"
+        r"(endfunction)"
+    )
+    j_text, n = re.subn(
+        pat_suu,
+        lambda m: m.group(1) + "if not udg_hwUnlimitedMode then\n" + m.group(2) + "endif\n" + m.group(3),
+        j_text,
+        count=1,
+        flags=re.S,
+    )
+    assert n == 1, "Failed to guard Trig_Set_Unique_Units_Actions with udg_hwUnlimitedMode"
+
+    cap_guards = [
+        "call SetPlayerTechMaxAllowedSwap('u00G',0,GetOwningPlayer(GetTriggerUnit()))",
+        "call SetPlayerTechMaxAllowedSwap('u007',0,GetOwningPlayer(GetTriggerUnit()))",
+        "call SetPlayerTechMaxAllowedSwap('u00G',1,GetOwningPlayer(udg_soldedUnit[udg_pRR]))",
+        "call SetPlayerTechMaxAllowedSwap('u007',1,GetOwningPlayer(udg_soldedUnit[udg_pRR]))",
+    ]
+    for cap_call in cap_guards:
+        assert j_text.count(cap_call) == 1, f"Expected exactly 1 occurrence of {cap_call!r}"
+        j_text = j_text.replace(cap_call, f"if not udg_hwUnlimitedMode then\n{cap_call}\nendif", 1)
+
     return j_text.replace("\n", "\r\n")
 
 
-def clear_objmods_field(
-    data: bytes,
-    *,
-    levels: bool,
-    field_id: bytes,
-    only_value: bytes | None = None,
-    apply: bool = True,
-) -> tuple[bytes, int]:
-    """Losslessly clear matching non-empty string entries in WC3 objmods (w3u/w3q) to empty cstring."""
+def parse_raw_objmods(data: bytes, *, levels: bool) -> tuple[int, list[list]]:
+    """Parse WC3 objmods (w3u/w3a/w3q) losslessly into mutable entry/mod lists."""
     pos = 0
 
     def i32() -> int:
@@ -953,96 +1101,176 @@ def clear_objmods_field(
 
     ver = i32()
     assert ver in (2, 3), f"Unexpected objmods version {ver}"
-    out = bytearray()
-    last_copied = 0
-    cleared = 0
+    tables: list[list] = []
 
     for _table in range(2):
         cnt = i32()
+        entries: list = []
         for _ in range(cnt):
-            pos += 8  # base_id + new_id
+            bid = data[pos : pos + 4]
+            nid = data[pos + 4 : pos + 8]
+            pos += 8
+            set_flag: bytes | None = None
             if ver >= 3:
                 sets = i32()
                 assert sets == 1, f"Unsupported set count {sets}"
-                pos += 4  # set_flag
+                set_flag = data[pos : pos + 4]
+                pos += 4
             mcnt = i32()
+            mods: list = []
             for _ in range(mcnt):
                 mid = data[pos : pos + 4]
                 pos += 4
                 vtype = i32()
+                lvl_ptr = data[pos : pos + 8] if levels else None
                 if levels:
-                    pos += 8  # lvl + ptr
+                    pos += 8
                 if vtype in (0, 1, 2):
+                    raw_val = data[pos : pos + 4]
                     pos += 4
                 elif vtype == 3:
-                    val_start = pos
                     end = data.index(b"\x00", pos)
-                    payload = data[val_start:end]
+                    raw_val = data[pos : end + 1]
                     pos = end + 1
-                    if apply and mid == field_id and payload and (only_value is None or payload == only_value):
-                        out.extend(data[last_copied:val_start])
-                        out.extend(b"\x00")
-                        last_copied = pos
-                        cleared += 1
                 else:
                     raise ValueError(f"Unknown objmods vtype {vtype}")
-                pos += 4  # end marker
+                end_marker = data[pos : pos + 4]
+                pos += 4
+                mods.append([mid, vtype, lvl_ptr, raw_val, end_marker])
+            entries.append([bid, nid, set_flag, mods])
+        tables.append(entries)
 
     assert pos == len(data), f"Trailing objmods bytes: {pos} != {len(data)}"
-    out.extend(data[last_copied:])
-    return bytes(out), cleared
+    return ver, tables
 
 
-def clear_w3u_requirements(data: bytes, clear_ureq: bool = True) -> tuple[bytes, int]:
-    return clear_objmods_field(data, levels=False, field_id=b"ureq", only_value=None, apply=clear_ureq)
+def serialize_raw_objmods(ver: int, tables: list[list]) -> bytes:
+    out = bytearray(struct.pack("<i", ver))
+    for entries in tables:
+        out.extend(struct.pack("<i", len(entries)))
+        for bid, nid, set_flag, mods in entries:
+            out.extend(bid)
+            out.extend(nid)
+            if ver >= 3:
+                out.extend(struct.pack("<i", 1))
+                out.extend(set_flag or b"\x00\x00\x00\x00")
+            out.extend(struct.pack("<i", len(mods)))
+            for mid, vtype, lvl_ptr, raw_val, end_marker in mods:
+                out.extend(mid)
+                out.extend(struct.pack("<i", vtype))
+                if lvl_ptr is not None:
+                    out.extend(lvl_ptr)
+                out.extend(raw_val)
+                out.extend(end_marker)
+    return bytes(out)
 
 
-def clear_w3q_h00z_requirements(data: bytes, clear_greq: bool = True) -> tuple[bytes, int]:
-    return clear_objmods_field(data, levels=True, field_id=b"greq", only_value=b"h00Z", apply=clear_greq)
+def _set_objmod(
+    mods: list,
+    mid: bytes,
+    vtype: int,
+    raw_val: bytes,
+    *,
+    lvl_ptr: bytes | None = None,
+    end_marker: bytes = b"\x00\x00\x00\x00",
+) -> None:
+    for m in mods:
+        if m[0] == mid:
+            m[1] = vtype
+            m[3] = raw_val
+            return
+    mods.append([mid, vtype, lvl_ptr, raw_val, end_marker])
 
 
-def patch_war3map_j_unlimited(j_text: str) -> str:
-    """Remove per-player unit count limits while keeping udg_UniqueUnits[] intact for DarkGift."""
-    j = j_text.replace("\r\n", "\n").replace("\r", "\n")
+def patch_w3u_runtime_unlimited(data: bytes, apply: bool = True) -> tuple[bytes, dict]:
+    """Wire udep='h99U' on all unit-type prerequisites, add 'A99U' to 'hrdh', and add dummy 'h99U'."""
+    ver, tables = parse_raw_objmods(data, levels=False)
+    if not apply:
+        return serialize_raw_objmods(ver, tables), {"udep_count": 0, "added_h99u": False, "updated_hrdh": False}
 
-    pat_suu = (
-        r"(function Trig_Set_Unique_Units_Actions takes nothing returns nothing\n"
-        r".*?set udg_UniqueUnits\[60\]='h02H'\n)"
-        r"set bj_forLoopAIndex=0\n.*?call ForForce\(GetPlayersAll\(\),function Trig_Set_Unique_Units_Func079A\)\n"
-        r"(endfunction)"
+    req_unit_ids: set[bytes] = set()
+    for entries in tables:
+        for _bid, _nid, _sf, mods in entries:
+            for mid, vtype, _lp, raw_val, _em in mods:
+                if mid == b"ureq" and vtype == 3:
+                    val_str = raw_val[:-1]
+                    for tok in val_str.split(b","):
+                        tok = tok.strip()
+                        if len(tok) == 4 and not tok.startswith(b"R"):
+                            req_unit_ids.add(tok)
+
+    udep_count = 0
+    updated_hrdh = False
+    h00z_mods: list | None = None
+    existing_custom_ids = {nid for _bid, nid, _sf, _m in tables[1]}
+    assert b"h99U" not in existing_custom_ids, "h99U already exists in war3map.w3u"
+
+    for tbl_idx, entries in enumerate(tables):
+        for bid, nid, _sf, mods in entries:
+            uid = bid if nid == b"\x00\x00\x00\x00" else nid
+            if uid == b"h00Z":
+                h00z_mods = [list(m) for m in mods]
+            if uid in req_unit_ids:
+                end_m = bid if tbl_idx == 0 else b"\x00\x00\x00\x00"
+                _set_objmod(mods, b"udep", 3, b"h99U\x00", end_marker=end_m)
+                udep_count += 1
+            if uid == b"hrdh":
+                _set_objmod(mods, b"uabi", 3, b"Avul,A01Z,A99U\x00", end_marker=bid)
+                updated_hrdh = True
+
+    assert updated_hrdh, "Missing 'hrdh' entry in war3map.w3u"
+    assert h00z_mods is not None, "Missing 'h00Z' entry in war3map.w3u"
+
+    _set_objmod(h00z_mods, b"ugol", 0, struct.pack("<i", 0))
+    _set_objmod(h00z_mods, b"ubld", 0, struct.pack("<i", 1))
+    _set_objmod(h00z_mods, b"ufoo", 0, struct.pack("<i", 0))
+    _set_objmod(h00z_mods, b"upoi", 0, struct.pack("<i", 0))
+    _set_objmod(h00z_mods, b"unam", 3, b"Unlimited Mode\x00")
+    _set_objmod(h00z_mods, b"utip", 3, b"Unlimited Mode\x00")
+    _set_objmod(h00z_mods, b"utub", 3, b"\x00")
+    _set_objmod(h00z_mods, b"uhot", 3, b"\x00")
+    tables[1].append([b"hhou", b"h99U", None if ver < 3 else b"\x00\x00\x00\x00", h00z_mods])
+
+    return serialize_raw_objmods(ver, tables), {
+        "udep_count": udep_count,
+        "added_h99u": True,
+        "updated_hrdh": updated_hrdh,
+    }
+
+
+def patch_w3a_runtime_unlimited(data: bytes, apply: bool = True) -> tuple[bytes, dict]:
+    """Clone 'A01Z' into '[U] Unlimited Mode' ('A99U') ability in war3map.w3a."""
+    ver, tables = parse_raw_objmods(data, levels=True)
+    if not apply:
+        return serialize_raw_objmods(ver, tables), {"added_a99u": False}
+
+    existing_custom_ids = {nid for _bid, nid, _sf, _m in tables[1]}
+    assert b"A99U" not in existing_custom_ids, "A99U already exists in war3map.w3a"
+
+    a01z_mods: list | None = None
+    for _bid, nid, _sf, mods in tables[1]:
+        if nid == b"A01Z":
+            a01z_mods = [list(m) for m in mods]
+            break
+    assert a01z_mods is not None, "Missing 'A01Z' in war3map.w3a"
+
+    _set_objmod(a01z_mods, b"anam", 3, b"Unlimited Mode\x00", lvl_ptr=struct.pack("<ii", 0, 0))
+    _set_objmod(a01z_mods, b"aart", 3, b"ReplaceableTextures\\CommandButtons\\BTNStarfall.blp\x00", lvl_ptr=struct.pack("<ii", 0, 0))
+    _set_objmod(a01z_mods, b"atp1", 3, b"[|cffffcc00U|r] Unlimited Mode\x00", lvl_ptr=struct.pack("<ii", 1, 0))
+    _set_objmod(
+        a01z_mods,
+        b"aub1",
+        3,
+        b"Toggle Unlimited Mode (unlocks all warriors, Blacksmith upgrades, and unit caps). Also available anytime via |cffffcc00-unlim|r.\x00",
+        lvl_ptr=struct.pack("<ii", 1, 0),
     )
-    j, n = re.subn(
-        pat_suu,
-        lambda m: m.group(1) + "// unlimited: unit count limits disabled\n" + m.group(2),
-        j,
-        count=1,
-        flags=re.S,
-    )
-    assert n == 1, "Failed to patch Trig_Set_Unique_Units_Actions for unlimited"
+    _set_objmod(a01z_mods, b"Ans5", 3, b"webon\x00", lvl_ptr=struct.pack("<ii", 1, 5))
+    _set_objmod(a01z_mods, b"ahky", 3, b"U\x00", lvl_ptr=struct.pack("<ii", 0, 0))
+    _set_objmod(a01z_mods, b"abpx", 0, struct.pack("<i", 2), lvl_ptr=struct.pack("<ii", 0, 0))
+    _set_objmod(a01z_mods, b"abpy", 0, struct.pack("<i", 2), lvl_ptr=struct.pack("<ii", 0, 0))
+    tables[1].append([b"AAns", b"A99U", None if ver < 3 else b"\x00\x00\x00\x00", a01z_mods])
 
-    single_replacements = [
-        (
-            "call SetPlayerTechMaxAllowedSwap('u00G',0,GetOwningPlayer(GetTriggerUnit()))",
-            "// unlimited: disabled u00G cap",
-        ),
-        (
-            "call SetPlayerTechMaxAllowedSwap('u007',0,GetOwningPlayer(GetTriggerUnit()))",
-            "// unlimited: disabled u007 cap",
-        ),
-        (
-            "call SetPlayerTechMaxAllowedSwap('u00G',1,GetOwningPlayer(udg_soldedUnit[udg_pRR]))",
-            "// unlimited: disabled u00G sell cap",
-        ),
-        (
-            "call SetPlayerTechMaxAllowedSwap('u007',1,GetOwningPlayer(udg_soldedUnit[udg_pRR]))",
-            "// unlimited: disabled u007 sell cap",
-        ),
-    ]
-    for old, new in single_replacements:
-        assert j.count(old) == 1, f"Expected exactly 1 occurrence of {old!r}, found {j.count(old)}"
-        j = j.replace(old, new, 1)
-
-    return j.replace("\n", "\r\n")
+    return serialize_raw_objmods(ver, tables), {"added_a99u": True}
 
 
 def patch_wts_title(
@@ -1050,7 +1278,6 @@ def patch_wts_title(
     title: str = NEW_TITLE,
     *,
     version: str | None = None,
-    strip_unit_limits: bool = False,
 ) -> str:
     updates = {
         2334: title,
@@ -1065,34 +1292,19 @@ def patch_wts_title(
         out, n = re.subn(pat, lambda m, v=val: m.group(1) + v + m.group(3), out, count=1, flags=re.S)
         assert n == 1, f"Failed to update STRING {sid} in war3map.wts"
 
-    desc_prefix: str | None = None
-    if strip_unit_limits:
-        tag = f"UNLIMITED v{version}" if version else "UNLIMITED"
-        desc_prefix = (
-            f"|cffffcc00{tag}:|r All warriors and Blacksmith upgrades unlocked with no unit caps or 250 value requirement.|n|n"
-        )
-    elif version:
-        desc_prefix = f"|cffffcc00Bots Edition v{version}|r|n|n"
-
-    if desc_prefix is not None:
-        pat_desc = r"(STRING\s+5327\s*\r?\n\{\r?\n)(.*?)(\r?\n\})"
-        out, n_desc = re.subn(
-            pat_desc,
-            lambda m: m.group(1) + desc_prefix + m.group(2) + m.group(3),
-            out,
-            count=1,
-            flags=re.S,
-        )
-        assert n_desc == 1, "Failed to update STRING 5327 in war3map.wts"
-
-    if strip_unit_limits:
-        limit_pat = (
-            r"(?:\|n)+[ \t]*(?:\|c[0-9a-fA-F]{8})*YOU CAN[ \t]+HA"
-            r"(?:\|c[0-9a-fA-F]{8})*VE[ \t]+(?:ONLY[ \t]+)?(?:ONE|FOUR|\d+)[ \t]+"
-            r"(?:\|c[0-9a-fA-F]{8})*UNITS?[ \t]+AT[ \t]+TIME\.?[ \t]*(?:\|r)?[ \t]*"
-        )
-        out, n_stripped = re.subn(limit_pat, "", out, flags=re.I)
-        assert n_stripped == 27, f"Expected 27 unit-limit tooltip footers, stripped {n_stripped}"
+    ver_tag = f" v{version}" if version else ""
+    desc_prefix = (
+        f"|cffffcc00Bots Edition{ver_tag}|r (includes |cffffcc00Unlimited Mode|r via Mode Select [U] or |cffffcc00-unlim|r)|n|n"
+    )
+    pat_desc = r"(STRING\s+5327\s*\r?\n\{\r?\n)(.*?)(\r?\n\})"
+    out, n_desc = re.subn(
+        pat_desc,
+        lambda m: m.group(1) + desc_prefix + m.group(2) + m.group(3),
+        out,
+        count=1,
+        flags=re.S,
+    )
+    assert n_desc == 1, "Failed to update STRING 5327 in war3map.wts"
     return out
 
 
@@ -1133,27 +1345,27 @@ def build(
 
     j_orig = files["war3map.j"].decode("utf-8", "replace")
     j_new = patch_war3map_j(j_orig, archetypes, version=ver_str)
-    if v.unlimited_units:
-        j_new = patch_war3map_j_unlimited(j_new)
-        w3u_new, cleared = clear_w3u_requirements(files["war3map.w3u"], clear_ureq=True)
-        assert cleared == 131, f"Expected 131 cleared ureq entries, got {cleared}"
-        files["war3map.w3u"] = w3u_new
-        w3q_new, cleared_q = clear_w3q_h00z_requirements(files["war3map.w3q"], clear_greq=True)
-        assert cleared_q == 6, f"Expected 6 cleared h00Z greq entries in w3q, got {cleared_q}"
-        files["war3map.w3q"] = w3q_new
     files["war3map.j"] = j_new.encode("utf-8")
+
+    w3u_new, u_stats = patch_w3u_runtime_unlimited(files["war3map.w3u"], apply=True)
+    assert u_stats["udep_count"] == 68 and u_stats["added_h99u"] and u_stats["updated_hrdh"], u_stats
+    files["war3map.w3u"] = w3u_new
+
+    w3a_new, a_stats = patch_w3a_runtime_unlimited(files["war3map.w3a"], apply=True)
+    assert a_stats["added_a99u"], a_stats
+    files["war3map.w3a"] = w3a_new
 
     wts_orig = files["war3map.wts"].decode("utf-8", "replace")
     files["war3map.wts"] = patch_wts_title(
-        wts_orig, title=title, version=ver_str, strip_unit_limits=v.unlimited_units
+        wts_orig, title=title, version=ver_str
     ).encode("utf-8")
 
     assert "fullscreen.blp" in files, "Missing fullscreen.blp in original archive"
     assert "war3mappreview.tga" in files, "Missing war3mappreview.tga in original archive"
     assert LOADING_PNG.is_file(), f"Missing {LOADING_PNG}"
     assert PREVIEW_PNG.is_file(), f"Missing {PREVIEW_PNG}"
-    loading_blp = build_loading_blp(LOADING_PNG, unlimited_banner=v.unlimited_units)
-    preview_tga = build_preview_tga(PREVIEW_PNG, unlimited_banner=v.unlimited_units)
+    loading_blp = build_loading_blp(LOADING_PNG)
+    preview_tga = build_preview_tga(PREVIEW_PNG)
     files["fullscreen.blp"] = loading_blp
     files["war3mappreview.tga"] = preview_tga
 
@@ -1163,7 +1375,7 @@ def build(
     atomic_write_text(target_dir / v.script_dump, j_new)
     print(
         f"Built [{v.key}] v{ver_str} -> {out_map} ({len(out_bytes)} bytes, war3map.j {len(j_new)} chars, "
-        f"fullscreen.blp {len(loading_blp)}B, war3mappreview.tga {len(preview_tga)}B)"
+        f"udep={u_stats['udep_count']}, fullscreen.blp {len(loading_blp)}B, war3mappreview.tga {len(preview_tga)}B)"
     )
     return out_map
 
@@ -1201,8 +1413,8 @@ def write_build_manifest(
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Build Holy War Bots map variants.")
-    ap.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    ap = argparse.ArgumentParser(description="Build unified Holy War Bots map.")
+    ap.add_argument("--variant", choices=("bots", "all"), default="all")
     ap.add_argument("--version", default=None, help="Override SemVer (default: VERSION file)")
     ap.add_argument("--out-dir", type=Path, default=None, help="Override build output directory")
     ap.add_argument("--base-map", type=Path, default=None, help="Override base HolyWarAnniversaryFinal.w3x")

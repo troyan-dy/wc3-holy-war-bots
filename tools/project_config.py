@@ -123,14 +123,9 @@ VARIANTS: dict[str, MapVariant] = {
         script_dump="war3map_patched.j",
         unlimited_units=False,
     ),
-    "unlimited": MapVariant(
-        key="unlimited",
-        filename_stem="HolyWar_Unlimited",
-        base_title="Holy War Unlimited",
-        script_dump="war3map_unlimited.j",
-        unlimited_units=True,
-    ),
 }
+
+OBSOLETE_MAP_GLOBS: tuple[str, ...] = ("HolyWar_Unlimited*.w3x",)
 
 
 @dataclass(frozen=True)

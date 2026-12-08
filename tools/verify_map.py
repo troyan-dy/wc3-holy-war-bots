@@ -16,7 +16,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
-from build_bots_map import clear_w3q_h00z_requirements, clear_w3u_requirements
+from build_bots_map import patch_w3a_runtime_unlimited, patch_w3u_runtime_unlimited
 from extract_bot_data import parse_objmods
 from project_config import (
     BASE_MAP_SHA256,
@@ -67,9 +67,7 @@ def check_mpq_parity(v: MapVariant, map_path: Path, ver: SemVer, orig_map: Path 
     built_names = [n for n in built.listfile() if n not in ("(listfile)", "(attributes)")]
     assert set(orig_names) == set(built_names), "File list mismatch"
 
-    modified = {"war3map.j", "war3map.wts", "fullscreen.blp", "war3mappreview.tga"}
-    if v.unlimited_units:
-        modified.update({"war3map.w3u", "war3map.w3q"})
+    modified = {"war3map.j", "war3map.wts", "war3map.w3u", "war3map.w3a", "fullscreen.blp", "war3mappreview.tga"}
     for n in orig_names:
         b_data = built.read(n)
         assert b_data is not None, f"Missing {n} in built archive"
@@ -272,11 +270,10 @@ def check_custom_art(map_path: Path, orig_map: Path = ORIG_MAP) -> None:
     print(f"[PASS] Custom art verified: fullscreen.blp (BLP1 512x512 {len(blp_bytes)}B), war3mappreview.tga (TGA 256x256x24 {len(tga_bytes)}B)")
 
 
-def check_unlimited_variant(
+def check_runtime_unlimited(
     map_path: Path,
     ver: SemVer,
     orig_map: Path = ORIG_MAP,
-    build_dir: Path | None = None,
 ) -> None:
     orig = ma.MPQArchive.open(orig_map)
     built = ma.MPQArchive.open(map_path)
@@ -284,37 +281,32 @@ def check_unlimited_variant(
     orig_w3u_bytes = orig.read("war3map.w3u")
     built_w3u_bytes = built.read("war3map.w3u")
     assert orig_w3u_bytes is not None and built_w3u_bytes is not None
-
-    roundtrip_bytes, zero_cleared = clear_w3u_requirements(orig_w3u_bytes, clear_ureq=False)
-    assert roundtrip_bytes == orig_w3u_bytes and zero_cleared == 0, "Lossless w3u round-trip failed"
+    rt_u, u_stats_noop = patch_w3u_runtime_unlimited(orig_w3u_bytes, apply=False)
+    assert rt_u == orig_w3u_bytes and u_stats_noop["udep_count"] == 0, "Lossless w3u round-trip failed"
 
     orig_w3u = parse_objmods(orig_w3u_bytes, levels=False)
     built_w3u = parse_objmods(built_w3u_bytes, levels=False)
-    assert set(orig_w3u.keys()) == set(built_w3u.keys()) and len(built_w3u) == 577, len(built_w3u)
+    assert len(orig_w3u) == 577 and len(built_w3u) == 578, (len(orig_w3u), len(built_w3u))
+    assert "h99U" in built_w3u and "h99U" not in orig_w3u
+    assert built_w3u["h99U"][0] == "hhou"
+    assert built_w3u["h99U"][1].get("uabi") == "Aloc,Avul"
+    assert built_w3u["h99U"][1].get("ufoo") == 0
+    assert built_w3u["hrdh"][1].get("uabi") == "Avul,A01Z,A99U"
 
-    orig_nonempty_ureq = sum(1 for _, (_, p) in orig_w3u.items() if p.get("ureq"))
-    built_nonempty_ureq = [uid for uid, (_, p) in built_w3u.items() if p.get("ureq")]
-    assert orig_nonempty_ureq == 131 and built_nonempty_ureq == [], (orig_nonempty_ureq, built_nonempty_ureq)
+    udep_units = [uid for uid, (_, props) in built_w3u.items() if props.get("udep") == "h99U"]
+    assert len(udep_units) == 68, f"Expected 68 udep='h99U' units, got {len(udep_units)}"
 
-    for uid, (o_base, o_props) in orig_w3u.items():
-        b_base, b_props = built_w3u[uid]
-        assert o_base == b_base, f"Base mismatch on {uid}"
-        assert set(o_props.keys()) == set(b_props.keys()), f"Property key mismatch on {uid}"
-        assert {k: v for k, v in o_props.items() if k != "ureq"} == {
-            k: v for k, v in b_props.items() if k != "ureq"
-        }, f"Non-ureq prop mismatch on {uid}"
-    assert built_w3u_bytes.count(b"h00Z") == 1, built_w3u_bytes.count(b"h00Z")
+    orig_w3a_bytes = orig.read("war3map.w3a")
+    built_w3a_bytes = built.read("war3map.w3a")
+    assert orig_w3a_bytes is not None and built_w3a_bytes is not None
+    rt_a, a_stats_noop = patch_w3a_runtime_unlimited(orig_w3a_bytes, apply=False)
+    assert rt_a == orig_w3a_bytes and not a_stats_noop["added_a99u"], "Lossless w3a round-trip failed"
 
-    orig_w3q_bytes = orig.read("war3map.w3q")
-    built_w3q_bytes = built.read("war3map.w3q")
-    assert orig_w3q_bytes is not None and built_w3q_bytes is not None
-    rt_q, zero_q = clear_w3q_h00z_requirements(orig_w3q_bytes, clear_greq=False)
-    assert rt_q == orig_w3q_bytes and zero_q == 0, "Lossless w3q round-trip failed"
-    assert orig_w3q_bytes.count(b"h00Z") == 6 and built_w3q_bytes.count(b"h00Z") == 0
-    built_w3q = parse_objmods(built_w3q_bytes, levels=True)
-    assert built_w3q["R001"][1].get("greq") == "R000", built_w3q["R001"]
-    for qid in ("Rhme", "Rhar", "Rhra", "Rhpt", "R002", "R003"):
-        assert built_w3q[qid][1].get("greq") == "", (qid, built_w3q[qid])
+    built_w3a = parse_objmods(built_w3a_bytes, levels=True)
+    assert "A99U" in built_w3a
+    assert built_w3a["A99U"][0] == "AAns"
+    assert built_w3a["A99U"][1].get("abpx") == 2 and built_w3a["A99U"][1].get("abpy") == 2
+    assert built_w3a["A99U"][1].get("ahky") == "U" and built_w3a["A99U"][1].get("Ans5") == "webon"
 
     j = built.read("war3map.j").decode("utf-8", "replace").replace("\r\n", "\n")
 
@@ -323,35 +315,32 @@ def check_unlimited_variant(
         assert m, f"Missing function {name}"
         return m.group(1)
 
+    for sym in (
+        "HWUnlim_InitModeUI",
+        "HWUnlim_TogglePreGame",
+        "HWUnlim_ApplyForPlayer",
+        "HWUnlim_Activate",
+        "HWUnlim_OnModeConfirm",
+        '"-unlim"',
+        '"-unlimited"',
+    ):
+        assert sym in j, f"Missing {sym} in war3map.j"
+
     suu = extract_fn("Trig_Set_Unique_Units_Actions")
     assert "udg_UniqueUnits[1]='u007'" in suu and "udg_UniqueUnits[60]='h02H'" in suu
-    assert "ForForce" not in suu and "SetPlayerTechMaxAllowedSwap" not in suu
+    assert "if not udg_hwUnlimitedMode then" in suu
 
     for fn in ("Trig_GetSoldierUpgrade_Actions", "Trig_SellUnit_Actions"):
-        active_caps = [
-            l for l in extract_fn(fn).splitlines()
-            if "SetPlayerTechMaxAllowedSwap" in l and not l.lstrip().startswith("//")
-        ]
-        assert active_caps == [], f"Active caps in {fn}: {active_caps}"
-
-    ov = extract_fn("Trig_overlordsUpgrades_Actions")
-    assert "SetPlayerTechMaxAllowedSwap('R00B',0," in ov and "SetPlayerTechMaxAllowedSwap('R00V',0," in ov
+        body = extract_fn(fn)
+        assert "if not udg_hwUnlimitedMode then" in body, f"Missing udg_hwUnlimitedMode guard in {fn}"
 
     wts = built.read("war3map.wts").decode("utf-8", "replace")
-    m_title = re.search(r"STRING\s+2334\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
-    assert m_title and m_title.group(1) == VARIANTS["unlimited"].title(ver)
     m_desc = re.search(r"STRING\s+5327\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
-    assert m_desc and m_desc.group(1).startswith(f"|cffffcc00UNLIMITED v{ver}:|r")
-    assert not re.search(r"you can.*at\s*time", wts, flags=re.I), "Stale unit-limit tooltip remains in WTS"
-
-    bdir = build_dir or map_path.parent
-    bots = ma.MPQArchive.open(bdir / VARIANTS["bots"].filename(ver))
-    assert ma.sha256(built.read("war3mappreview.tga")) != ma.sha256(bots.read("war3mappreview.tga"))
-    assert ma.sha256(built.read("fullscreen.blp")) != ma.sha256(bots.read("fullscreen.blp"))
+    assert m_desc and "Unlimited Mode" in m_desc.group(1) and "-unlim" in m_desc.group(1)
 
     print(
-        f"[PASS] Unlimited checks verified: 577 w3u units (131 ureq->empty, h00Z refs=0), "
-        f"w3q (6 h00Z greq->empty, R001->R000 intact), JASS caps disabled, distinct preview & BLP"
+        f"[PASS] Runtime Unlimited checks verified: 578 w3u units (+h99U, 68 udep='h99U', hrdh+A99U), "
+        f"w3a (+A99U [U]), w3q untouched, JASS runtime toggle & -unlim wired"
     )
 
 
@@ -366,7 +355,7 @@ def check_version_stamps(v: MapVariant, map_path: Path, ver: SemVer) -> None:
     assert m_title and m_title.group(1) == expected_title, f"STRING 2334 mismatch: {m_title.group(1) if m_title else None!r}"
 
     m_desc = re.search(r"STRING\s+5327\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
-    expected_desc = f"|cffffcc00UNLIMITED v{ver}:|r" if v.unlimited_units else f"|cffffcc00Bots Edition v{ver}|r"
+    expected_desc = f"|cffffcc00Bots Edition v{ver}|r"
     assert m_desc and m_desc.group(1).startswith(expected_desc), f"STRING 5327 version mismatch: {m_desc.group(1)[:60] if m_desc else None!r}"
 
     j = built.read("war3map.j").decode("utf-8", "replace")
@@ -410,8 +399,7 @@ def verify_all(
         check_tournament_schedule(map_path)
         check_custom_art(map_path, orig_map=orig_map)
         check_version_stamps(v, map_path, ver)
-        if v.unlimited_units:
-            check_unlimited_variant(map_path, ver, orig_map=orig_map, build_dir=bdir)
+        check_runtime_unlimited(map_path, ver, orig_map=orig_map)
         verified_hashes[key] = file_sha256(map_path)
 
     orig_sha_after = file_sha256(orig_map)
@@ -421,8 +409,8 @@ def verify_all(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Read-only verification for built Holy War maps.")
-    ap.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    ap = argparse.ArgumentParser(description="Read-only verification for unified Holy War map.")
+    ap.add_argument("--variant", choices=("bots", "all"), default="all")
     ap.add_argument("--version", default=None, help="Override SemVer (default: VERSION file)")
     ap.add_argument("--build-dir", type=Path, default=None, help="Override build directory")
     ap.add_argument("--base-map", type=Path, default=None, help="Override base map path")

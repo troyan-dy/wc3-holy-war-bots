@@ -108,40 +108,45 @@ class TestDeployAndPackage(unittest.TestCase):
             wc3_dir = paths.wc3_maps_dir
             (wc3_dir / VARIANTS["bots"].legacy_filename).write_bytes(b"legacy-bots")
             (wc3_dir / VARIANTS["bots"].filename("0.9.0")).write_bytes(b"old-bots")
+            (wc3_dir / "HolyWar_Unlimited.w3x").write_bytes(b"legacy-unlimited")
+            (wc3_dir / "HolyWar_Unlimited_v1.0.0.w3x").write_bytes(b"old-unlimited")
             (wc3_dir / "SomeOtherMap.w3x").write_bytes(b"keep-me")
 
             dry = deploy_maps(
-                ("bots", "unlimited"),
+                ("bots",),
                 verify_before=False,
                 dry_run=True,
                 prune_old=True,
                 paths=paths,
             )
-            self.assertEqual([a["status"] for a in dry["actions"]], ["would-deploy", "would-deploy"])
+            self.assertEqual([a["status"] for a in dry["actions"]], ["would-deploy"])
+            self.assertEqual(len(dry["pruned"]), 4)
             self.assertFalse((wc3_dir / VARIANTS["bots"].filename("1.0.0")).exists())
             self.assertFalse((paths.build_dir / "deploy-state.json").exists())
 
             first = deploy_maps(
-                ("bots", "unlimited"),
+                ("bots",),
                 verify_before=False,
                 prune_old=True,
                 paths=paths,
             )
-            self.assertEqual([a["status"] for a in first["actions"]], ["deployed", "deployed"])
+            self.assertEqual([a["status"] for a in first["actions"]], ["deployed"])
             self.assertTrue((wc3_dir / VARIANTS["bots"].filename("1.0.0")).is_file())
             self.assertTrue((wc3_dir / "_archive" / VARIANTS["bots"].legacy_filename).is_file())
             self.assertTrue((wc3_dir / "_archive" / VARIANTS["bots"].filename("0.9.0")).is_file())
+            self.assertTrue((wc3_dir / "_archive" / "HolyWar_Unlimited.w3x").is_file())
+            self.assertTrue((wc3_dir / "_archive" / "HolyWar_Unlimited_v1.0.0.w3x").is_file())
             self.assertTrue((wc3_dir / BASE_MAP_FILENAME).is_file())
             self.assertTrue((wc3_dir / "SomeOtherMap.w3x").is_file())
             self.assertTrue((paths.build_dir / "deploy-state.json").is_file())
 
             second = deploy_maps(
-                ("bots", "unlimited"),
+                ("bots",),
                 verify_before=False,
                 prune_old=True,
                 paths=paths,
             )
-            self.assertEqual([a["status"] for a in second["actions"]], ["up-to-date", "up-to-date"])
+            self.assertEqual([a["status"] for a in second["actions"]], ["up-to-date"])
             self.assertEqual(second["pruned"], [])
 
     def test_deploy_refuses_to_overwrite_base_map(self) -> None:
@@ -161,7 +166,7 @@ class TestDeployAndPackage(unittest.TestCase):
             root = Path(tmp)
             paths = self._make_fake_repo(root, "1.0.0")
             rdir = package_release(
-                ("bots", "unlimited"),
+                ("bots",),
                 skip_build=True,
                 skip_verify=True,
                 paths=paths,
@@ -171,7 +176,7 @@ class TestDeployAndPackage(unittest.TestCase):
             manifest = json.loads((rdir / "release-manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["version"], "1.0.0")
             verified = verify_checksums_file(sums)
-            self.assertEqual(len(verified), 2)
+            self.assertEqual(len(verified), 1)
 
             plan = plan_github_publish("1.0.0", paths=paths, execute=False)
             self.assertFalse(plan["executed"])

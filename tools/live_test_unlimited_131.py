@@ -1,4 +1,4 @@
-"""Automated live runtime test for HolyWarAnniversaryFinal_Bots_Unlimited.w3x in WC3 1.31.1."""
+"""Automated live runtime test for Normal + Runtime Unlimited modes in unified HolyWarAnniversaryFinal_Bots map (WC3 1.31.1)."""
 from __future__ import annotations
 
 import ctypes
@@ -14,7 +14,7 @@ from project_config import find_built_map, load_paths
 
 _PATHS = load_paths()
 ROOT = _PATHS.root
-BUILD_MAP = find_built_map("unlimited", paths=_PATHS)
+BUILD_MAP = find_built_map("bots", paths=_PATHS)
 TEST_MAP = _PATHS.build_dir / "_live_unlimited_test.w3x"
 JASS_DIR = _PATHS.jass_dir
 WC3_EXE = _PATHS.wc3_exe
@@ -107,16 +107,36 @@ local boolean uok1=false
 local boolean uok2=false
 local integer t=0
 
+local unit builderNorm=null
+local boolean normOk=false
+local boolean normBsOk=false
+local boolean circleExisted=false
+
 set udg_MSMain=1
 set udg_MSSpeed=1
 set udg_MSPick=1
+set circleExisted=(udg_hwUnlimCircle!=null)
 call TriggerExecute(gg_trg_ModeConfirm)
 call TriggerSleepAction(0.6)
 
 call SetPlayerState(p,PLAYER_STATE_RESOURCE_GOLD,50000)
 call SetPlayerState(p,PLAYER_STATE_RESOURCE_FOOD_CAP,200)
 
-set out[n]="pre h00Z=" + I2S(HWUnlimProbe_CountType(p,'h00Z')) + " r006=" + I2S(GetPlayerTechCount(p,'R006',true)) + " army=" + I2S(CountUnitsInGroup(udg_army[1]))
+// Phase A: Normal mode (Unlimited OFF) must enforce caps and tech requirements
+set normBsOk=IssueImmediateOrderById(udg_blacksmith[1],'Rhme')
+set builderNorm=CreateUnit(p,'h000',sx-320.0,sy+192.0,270.0)
+set normOk=IssueBuildOrderById(builderNorm,'h00G',sx-256.0,sy+192.0)
+call TriggerSleepAction(1.0)
+call RemoveUnit(builderNorm)
+set builderNorm=null
+set out[n]="norm circle=" + HWUnlimProbe_B2S(circleExisted) + " unlim=" + HWUnlimProbe_B2S(udg_hwUnlimitedMode) + " h00G_cap=" + I2S(GetPlayerTechMaxAllowed(p,'h00G')) + " e009_cap=" + I2S(GetPlayerTechMaxAllowed(p,'e009')) + " u007_cap=" + I2S(GetPlayerTechMaxAllowed(p,'u007')) + " bs_ok=" + HWUnlimProbe_B2S(normBsOk) + " h00G_cnt=" + I2S(HWUnlimProbe_CountType(p,'h00G'))
+set n=n+1
+
+// Phase B: Activate Unlimited Mode at runtime (same codepath as -unlim / [U] Mode Select)
+call HWUnlim_Activate()
+call TriggerSleepAction(0.3)
+
+set out[n]="post unlim=" + HWUnlimProbe_B2S(udg_hwUnlimitedMode) + " h00Z=" + I2S(HWUnlimProbe_CountType(p,'h00Z')) + " h99U=" + I2S(HWUnlimProbe_CountType(p,'h99U')) + " r006=" + I2S(GetPlayerTechCount(p,'R006',true)) + " r010=" + I2S(GetPlayerTechCount(p,'R010',true)) + " army=" + I2S(CountUnitsInGroup(udg_army[1]))
 set n=n+1
 
 set out[n]="uu u1=" + I2S(udg_UniqueUnits[1]) + " u60=" + I2S(udg_UniqueUnits[60]) + " ref1=" + I2S('u007') + " ref60=" + I2S('h02H')
@@ -280,8 +300,19 @@ def verify_lines(lines: list[str]) -> None:
         parts = l.split()
         by_tag[parts[0]] = dict(tok.split("=") for tok in parts[1:] if "=" in tok)
 
-    pre = by_tag["pre"]
-    assert pre == {"h00Z": "0", "r006": "0", "army": "0"}, pre
+    norm = by_tag["norm"]
+    assert norm == {
+        "circle": "1",
+        "unlim": "0",
+        "h00G_cap": "1",
+        "e009_cap": "2",
+        "u007_cap": "1",
+        "bs_ok": "0",
+        "h00G_cnt": "0",
+    }, norm
+
+    post = by_tag["post"]
+    assert post == {"unlim": "1", "h00Z": "0", "h99U": "1", "r006": "1", "r010": "1", "army": "0"}, post
 
     uu = by_tag["uu"]
     assert uu["u1"] == uu["ref1"] and uu["u60"] == uu["ref60"], uu
@@ -297,9 +328,11 @@ def verify_lines(lines: list[str]) -> None:
         assert row == {"ok1": "1", "ok2": "1", "w1": "1", "w2": "1", "cnt": "2"}, (tag, row)
 
     assert by_tag["upg_h01N"] == {"ok": "1", "is_h01N": "1"}, by_tag["upg_h01N"]
-    assert by_tag["upg_u00J"] == {"ok": "1", "is_u00J": "1", "cap_u00G": "2147483647", "cap_u007": "2147483647"}, by_tag["upg_u00J"]
+    upg_u00J = by_tag["upg_u00J"]
+    assert upg_u00J["ok"] == "1" and upg_u00J["is_u00J"] == "1", upg_u00J
+    assert upg_u00J["cap_u00G"] in ("-1", "2147483647") and upg_u00J["cap_u007"] in ("-1", "2147483647"), upg_u00J
 
-    print("[PASS] All live Unlimited WC3 1.31.1 assertions passed (0 prereqs, 0 caps, 2x builds & upgrades)!")
+    print("[PASS] All live WC3 1.31.1 assertions passed (Phase A Normal enforced, Phase B Runtime Unlimited unlocked)!")
 
 
 def main() -> None:

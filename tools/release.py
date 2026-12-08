@@ -16,6 +16,7 @@ from build_bots_map import build as build_map, write_build_manifest
 from project_config import (
     BASE_MAP_FILENAME,
     BASE_MAP_SHA256,
+    OBSOLETE_MAP_GLOBS,
     VARIANTS,
     ProjectPaths,
     SemVer,
@@ -123,17 +124,20 @@ def _find_prunable_files(target_dir: Path, variant_keys: tuple[str, ...], keep_n
     if not target_dir.is_dir():
         return []
     candidates: dict[Path, Path] = {}
+    patterns: list[str] = []
     for key in variant_keys:
         v = VARIANTS[key]
-        for pattern in (v.version_glob, v.legacy_filename):
-            for p in sorted(target_dir.glob(pattern)):
-                if not p.is_file():
-                    continue
-                if p.name in keep_names or p.name == BASE_MAP_FILENAME:
-                    continue
-                if p.resolve() == base_map_resolved:
-                    continue
-                candidates[p.resolve()] = p
+        patterns.extend((v.version_glob, v.legacy_filename))
+    patterns.extend(OBSOLETE_MAP_GLOBS)
+    for pattern in patterns:
+        for p in sorted(target_dir.glob(pattern)):
+            if not p.is_file():
+                continue
+            if p.name in keep_names or p.name == BASE_MAP_FILENAME:
+                continue
+            if p.resolve() == base_map_resolved:
+                continue
+            candidates[p.resolve()] = p
     return list(candidates.values())
 
 
@@ -534,18 +538,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="Show version, git, build, dist, and WC3 deploy status")
 
-    p_build = sub.add_parser("build", help="Build version-stamped .w3x map variants")
-    p_build.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_build = sub.add_parser("build", help="Build version-stamped .w3x map")
+    p_build.add_argument("--variant", choices=("bots", "all"), default="all")
     p_build.add_argument("--version", default=None)
     p_build.add_argument("--allow-unverified-base", action="store_true")
 
-    p_ver = sub.add_parser("verify", help="Run read-only verification on built maps")
-    p_ver.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_ver = sub.add_parser("verify", help="Run read-only verification on built map")
+    p_ver.add_argument("--variant", choices=("bots", "all"), default="all")
     p_ver.add_argument("--version", default=None)
     p_ver.add_argument("--skip-mcp", action="store_true")
 
-    p_dep = sub.add_parser("deploy", help="Idempotently deploy verified maps to WC3 Maps dir")
-    p_dep.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_dep = sub.add_parser("deploy", help="Idempotently deploy verified map to WC3 Maps dir")
+    p_dep.add_argument("--variant", choices=("bots", "all"), default="all")
     p_dep.add_argument("--version", default=None)
     p_dep.add_argument("--target-dir", type=Path, default=None)
     p_dep.add_argument("--prune-old", action="store_true")
@@ -555,7 +559,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dep.add_argument("--skip-mcp", action="store_true")
 
     p_pkg = sub.add_parser("package", help="Build, verify, and package dist/vX.Y.Z/")
-    p_pkg.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_pkg.add_argument("--variant", choices=("bots", "all"), default="all")
     p_pkg.add_argument("--version", default=None)
     p_pkg.add_argument("--skip-build", action="store_true")
     p_pkg.add_argument("--skip-verify", action="store_true")
