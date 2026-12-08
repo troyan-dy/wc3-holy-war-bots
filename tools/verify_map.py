@@ -1,13 +1,12 @@
-"""End-to-end verification for HolyWarAnniversaryFinal_Bots.w3x."""
+"""End-to-end read-only verification for built Holy War map variants."""
 from __future__ import annotations
 
+import argparse
 from collections import Counter
-import hashlib
 import io
 import json
 import random
 import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -15,24 +14,27 @@ from pathlib import Path
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-sys.path.insert(0, r"C:\Users\Дмитрий\AppData\Local\uv\cache\archive-v0\3ayteoxbD28wV75q")
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
-from build_bots_map import VARIANTS, MapVariant, clear_w3q_h00z_requirements, clear_w3u_requirements
+from build_bots_map import clear_w3q_h00z_requirements, clear_w3u_requirements
 from extract_bot_data import parse_objmods
-from wc3mcp.formats import blp as wc3_blp
-from wc3mcp.mpq.reader import Archive as Wc3Reader
+from project_config import (
+    BASE_MAP_SHA256,
+    VARIANTS,
+    MapVariant,
+    SemVer,
+    file_sha256,
+    import_wc3mcp_modules,
+    load_paths,
+    read_version,
+)
 
-ORIG_MAP = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\Maps\Download\HolyWarAnniversaryFinal.w3x")
-DEST_DIR = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\Maps\Download")
-ARCH_JSON = ROOT / "data" / "bot_archetypes.json"
-JASS_DIR = ROOT / "tools" / "jass"
-
-
-def file_sha256(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
+PATHS = load_paths()
+ROOT = PATHS.root
+ORIG_MAP = PATHS.base_map
+ARCH_JSON = PATHS.arch_json
+JASS_DIR = PATHS.jass_dir
+_WC3_BLP, _WC3_READER = import_wc3mcp_modules()
 
 
 def check_pjass_on_extracted_script(map_path: Path) -> None:
@@ -50,8 +52,8 @@ def check_pjass_on_extracted_script(map_path: Path) -> None:
     print(f"[PASS] pjass.exe on {map_path.name} war3map.j (rc=0, {len(jbytes)} bytes)")
 
 
-def check_mpq_parity(v: MapVariant, map_path: Path) -> None:
-    orig = ma.MPQArchive.open(ORIG_MAP)
+def check_mpq_parity(v: MapVariant, map_path: Path, ver: SemVer, orig_map: Path = ORIG_MAP) -> None:
+    orig = ma.MPQArchive.open(orig_map)
     built = ma.MPQArchive.open(map_path)
 
     orig_names = [n for n in orig.listfile() if n not in ("(listfile)", "(attributes)")]
@@ -68,11 +70,12 @@ def check_mpq_parity(v: MapVariant, map_path: Path) -> None:
             o_data = orig.read(n)
             assert ma.sha256(b_data) == ma.sha256(o_data), f"Untouched file changed: {n}"
 
+    expected_title = v.title(ver)
     wts = built.read("war3map.wts").decode("utf-8", "replace")
-    assert v.title in wts
-    assert v.title.encode("utf-8") in built.prefix
+    assert expected_title in wts
+    assert expected_title.encode("utf-8") in built.prefix
 
-    r2 = Wc3Reader.open(map_path)
+    r2 = _WC3_READER.open(map_path)
     assert not r2.problems, f"BenqsXd reader problems: {r2.problems}"
     for n in r2.listfile_names() + ["(listfile)", "(attributes)"]:
         assert r2.read(n) is not None, f"BenqsXd reader failed on {n}"
@@ -83,7 +86,7 @@ def check_mpq_parity(v: MapVariant, map_path: Path) -> None:
     )
 
 
-def check_godmephisto_mcp(v: MapVariant, map_path: Path) -> None:
+def check_godmephisto_mcp(v: MapVariant, map_path: Path, ver: SemVer) -> None:
     p = subprocess.Popen(
         [r"C:\Program Files\nodejs\npx.cmd", "-y", "wc3-mcp"],
         stdin=subprocess.PIPE,
@@ -107,7 +110,8 @@ def check_godmephisto_mcp(v: MapVariant, map_path: Path) -> None:
         if "id" in d:
             resps[d["id"]] = d
     info = json.loads(resps[2]["result"]["content"][0]["text"])
-    assert info["name"] == v.title, info
+    expected_title = v.title(ver)
+    assert info["name"] == expected_title, info
     assert info["diagnostics"] == [], info["diagnostics"]
     lf = json.loads(resps[3]["result"]["content"][0]["text"])
     assert lf["totalCount"] == 346, lf
@@ -226,8 +230,8 @@ def check_tournament_schedule(map_path: Path) -> None:
     print("[PASS] Tournament schedule verified: 2..6 players x (15/30/45 rounds), -em (+45), 1-cycle overtime, WTS strings")
 
 
-def check_custom_art(map_path: Path) -> None:
-    orig = ma.MPQArchive.open(ORIG_MAP)
+def check_custom_art(map_path: Path, orig_map: Path = ORIG_MAP) -> None:
+    orig = ma.MPQArchive.open(orig_map)
     built = ma.MPQArchive.open(map_path)
 
     orig_blp = orig.read("fullscreen.blp")
@@ -241,7 +245,7 @@ def check_custom_art(map_path: Path) -> None:
     assert magic == b"BLP1" and comp == 0 and alpha_bits == 8, (magic, comp, alpha_bits)
     assert (w, h) == (512, 512) and pic_type == 4 and has_mips == 1 and active_mips == 10, (w, h, pic_type, has_mips, active_mips)
 
-    blp_im = wc3_blp.decode(blp_bytes)
+    blp_im = _WC3_BLP.decode(blp_bytes)
     assert blp_im.size == (512, 512) and blp_im.mode == "RGBA", (blp_im.size, blp_im.mode)
     assert any(lo < hi for lo, hi in blp_im.getextrema()[:3]), "Blank fullscreen.blp"
 
@@ -259,8 +263,13 @@ def check_custom_art(map_path: Path) -> None:
     print(f"[PASS] Custom art verified: fullscreen.blp (BLP1 512x512 {len(blp_bytes)}B), war3mappreview.tga (TGA 256x256x24 {len(tga_bytes)}B)")
 
 
-def check_unlimited_variant(map_path: Path) -> None:
-    orig = ma.MPQArchive.open(ORIG_MAP)
+def check_unlimited_variant(
+    map_path: Path,
+    ver: SemVer,
+    orig_map: Path = ORIG_MAP,
+    build_dir: Path | None = None,
+) -> None:
+    orig = ma.MPQArchive.open(orig_map)
     built = ma.MPQArchive.open(map_path)
 
     orig_w3u_bytes = orig.read("war3map.w3u")
@@ -321,12 +330,13 @@ def check_unlimited_variant(map_path: Path) -> None:
 
     wts = built.read("war3map.wts").decode("utf-8", "replace")
     m_title = re.search(r"STRING\s+2334\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
-    assert m_title and m_title.group(1) == VARIANTS["unlimited"].title
+    assert m_title and m_title.group(1) == VARIANTS["unlimited"].title(ver)
     m_desc = re.search(r"STRING\s+5327\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
-    assert m_desc and m_desc.group(1).startswith("|cffffcc00UNLIMITED:|r")
+    assert m_desc and m_desc.group(1).startswith(f"|cffffcc00UNLIMITED v{ver}:|r")
     assert not re.search(r"you can.*at\s*time", wts, flags=re.I), "Stale unit-limit tooltip remains in WTS"
 
-    bots = ma.MPQArchive.open(ROOT / "build" / VARIANTS["bots"].filename)
+    bdir = build_dir or map_path.parent
+    bots = ma.MPQArchive.open(bdir / VARIANTS["bots"].filename(ver))
     assert ma.sha256(built.read("war3mappreview.tga")) != ma.sha256(bots.read("war3mappreview.tga"))
     assert ma.sha256(built.read("fullscreen.blp")) != ma.sha256(bots.read("fullscreen.blp"))
 
@@ -336,27 +346,87 @@ def check_unlimited_variant(map_path: Path) -> None:
     )
 
 
-def main() -> None:
-    orig_sha_before = file_sha256(ORIG_MAP)
+def check_version_stamps(v: MapVariant, map_path: Path, ver: SemVer) -> None:
+    assert map_path.name == v.filename(ver), f"Unexpected filename {map_path.name} != {v.filename(ver)}"
+    built = ma.MPQArchive.open(map_path)
+    expected_title = v.title(ver)
+    assert expected_title.encode("utf-8") in built.prefix, "Missing versioned title in HM3W prefix"
+
+    wts = built.read("war3map.wts").decode("utf-8", "replace")
+    m_title = re.search(r"STRING\s+2334\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
+    assert m_title and m_title.group(1) == expected_title, f"STRING 2334 mismatch: {m_title.group(1) if m_title else None!r}"
+
+    m_desc = re.search(r"STRING\s+5327\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
+    expected_desc = f"|cffffcc00UNLIMITED v{ver}:|r" if v.unlimited_units else f"|cffffcc00Bots Edition v{ver}|r"
+    assert m_desc and m_desc.group(1).startswith(expected_desc), f"STRING 5327 version mismatch: {m_desc.group(1)[:60] if m_desc else None!r}"
+
+    j = built.read("war3map.j").decode("utf-8", "replace")
+    expected_j_hdr = f"// === HWBot globals (v{ver}) ==="
+    assert expected_j_hdr in j, f"Missing {expected_j_hdr!r} in war3map.j"
+    print(f"[PASS] Version stamps [{v.key}] v{ver} verified (filename, HM3W, WTS 2334/5327, JASS header)")
+
+
+def verify_all(
+    variant_keys: tuple[str, ...] | None = None,
+    *,
+    version: SemVer | str | None = None,
+    build_dir: Path | None = None,
+    base_map: Path | None = None,
+    skip_mcp: bool = False,
+) -> dict[str, str]:
+    ver = (
+        version
+        if isinstance(version, SemVer)
+        else (SemVer.parse(version) if version else read_version(PATHS.version_file))
+    )
+    bdir = Path(build_dir) if build_dir else PATHS.build_dir
+    orig_map = Path(base_map) if base_map else ORIG_MAP
+    keys = variant_keys or tuple(VARIANTS.keys())
+
+    orig_sha_before = file_sha256(orig_map)
+    assert orig_sha_before == BASE_MAP_SHA256, (
+        f"Base map SHA-256 mismatch: {orig_sha_before} != {BASE_MAP_SHA256}"
+    )
+
     simulate_economy()
-
-    for key, v in VARIANTS.items():
-        map_path = ROOT / "build" / v.filename
+    verified_hashes: dict[str, str] = {}
+    for key in keys:
+        v = VARIANTS[key]
+        map_path = bdir / v.filename(ver)
+        assert map_path.is_file(), f"Missing built map: {map_path}"
         check_pjass_on_extracted_script(map_path)
-        check_mpq_parity(v, map_path)
-        check_godmephisto_mcp(v, map_path)
+        check_mpq_parity(v, map_path, ver, orig_map=orig_map)
+        if not skip_mcp:
+            check_godmephisto_mcp(v, map_path, ver)
         check_tournament_schedule(map_path)
-        check_custom_art(map_path)
+        check_custom_art(map_path, orig_map=orig_map)
+        check_version_stamps(v, map_path, ver)
         if v.unlimited_units:
-            check_unlimited_variant(map_path)
+            check_unlimited_variant(map_path, ver, orig_map=orig_map, build_dir=bdir)
+        verified_hashes[key] = file_sha256(map_path)
 
-        dest_map = DEST_DIR / v.filename
-        shutil.copy2(map_path, dest_map)
-        assert file_sha256(dest_map) == file_sha256(map_path)
-        print(f"[PASS] Copied verified [{key}] map to {dest_map}")
+    orig_sha_after = file_sha256(orig_map)
+    assert orig_sha_after == orig_sha_before
+    print(f"[PASS] Original map untouched SHA-256={orig_sha_before[:16]}... (read-only verify)")
+    return verified_hashes
 
-    assert file_sha256(ORIG_MAP) == orig_sha_before
-    print(f"[PASS] Original map untouched SHA-256={orig_sha_before[:16]}...")
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Read-only verification for built Holy War maps.")
+    ap.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    ap.add_argument("--version", default=None, help="Override SemVer (default: VERSION file)")
+    ap.add_argument("--build-dir", type=Path, default=None, help="Override build directory")
+    ap.add_argument("--base-map", type=Path, default=None, help="Override base map path")
+    ap.add_argument("--skip-mcp", action="store_true", help="Skip wc3-map-tools MCP check")
+    args = ap.parse_args()
+    keys = tuple(VARIANTS.keys()) if args.variant == "all" else (args.variant,)
+    verify_all(
+        keys,
+        version=args.version,
+        build_dir=args.build_dir,
+        base_map=args.base_map,
+        skip_mcp=args.skip_mcp,
+    )
 
 
 if __name__ == "__main__":

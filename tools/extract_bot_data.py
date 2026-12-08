@@ -9,9 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
+from project_config import load_paths
 
-DEFAULT_MAP = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\Maps\Download\HolyWarAnniversaryFinal.w3x")
-OUT_JSON = Path(__file__).resolve().parents[1] / "data" / "bot_archetypes.json"
+_PATHS = load_paths()
+DEFAULT_MAP = _PATHS.base_map
+OUT_JSON = _PATHS.arch_json
 
 # Standard WC3 base unit attack ranges (used only when w3u doesn't override ua1r)
 BASE_RANGED_IDS = {

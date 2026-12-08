@@ -9,16 +9,18 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
+from project_config import find_built_map, load_paths
 
-BUILD_MAP = ROOT / "build" / "HolyWarAnniversaryFinal_Bots.w3x"
-TEST_MAP = ROOT / "build" / "_live_tourn_test.w3x"
-JASS_DIR = ROOT / "tools" / "jass"
-WC3_DIR = Path(r"C:\Program Files (x86)\wc3_2025")
-WC3_EXE = WC3_DIR / "x86" / "Warcraft III.exe"
-CMD_DATA = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\CustomMapData\hwbot_test")
+_PATHS = load_paths()
+ROOT = _PATHS.root
+BUILD_MAP = find_built_map("bots", paths=_PATHS)
+TEST_MAP = _PATHS.build_dir / "_live_tourn_test.w3x"
+JASS_DIR = _PATHS.jass_dir
+WC3_EXE = _PATHS.wc3_exe
+WC3_DIR = WC3_EXE.parents[1]
+CMD_DATA = _PATHS.wc3_custom_data
 RESULT_FILE = CMD_DATA / "tourn_result.txt"
 
 

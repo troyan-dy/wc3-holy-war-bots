@@ -7,61 +7,46 @@ import json
 import re
 import struct
 import sys
-from dataclasses import dataclass
+from datetime import datetime, timezone
+import io
+import json
+import re
+import struct
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
+from project_config import (
+    BASE_MAP_SHA256,
+    VARIANTS,
+    MapVariant,
+    SemVer,
+    atomic_write_bytes,
+    atomic_write_text,
+    file_sha256,
+    git_info,
+    import_wc3mcp_modules,
+    load_paths,
+    read_version,
+)
 
-ROOT = Path(__file__).resolve().parents[1]
-ORIG_MAP = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\Maps\Download\HolyWarAnniversaryFinal.w3x")
-ARCH_JSON = ROOT / "data" / "bot_archetypes.json"
-ART_DIR = ROOT / "data" / "art"
-LOADING_PNG = ART_DIR / "loading_screen.png"
-PREVIEW_PNG = ART_DIR / "map_preview.png"
-
-
-@dataclass(frozen=True)
-class MapVariant:
-    key: str
-    filename: str
-    title: str
-    script_dump: str
-    unlimited_units: bool
-
-
-VARIANTS: dict[str, MapVariant] = {
-    "bots": MapVariant(
-        key="bots",
-        filename="HolyWarAnniversaryFinal_Bots.w3x",
-        title="Holy War: Anniversary Edition Final (Bots)",
-        script_dump="war3map_patched.j",
-        unlimited_units=False,
-    ),
-    "unlimited": MapVariant(
-        key="unlimited",
-        filename="HolyWar_Unlimited.w3x",
-        title="Holy War Unlimited",
-        script_dump="war3map_unlimited.j",
-        unlimited_units=True,
-    ),
-}
-
-BUILD_MAP = ROOT / "build" / VARIANTS["bots"].filename
-NEW_TITLE = VARIANTS["bots"].title
+PATHS = load_paths()
+ROOT = PATHS.root
+ORIG_MAP = PATHS.base_map
+ARCH_JSON = PATHS.arch_json
+ART_DIR = PATHS.art_dir
+LOADING_PNG = PATHS.loading_png
+PREVIEW_PNG = PATHS.preview_png
+NEW_TITLE = VARIANTS["bots"].base_title
+BUILD_MAP = PATHS.build_dir / VARIANTS["bots"].legacy_filename
 
 
 def _import_wc3_blp():
-    uv_root = Path.home() / "AppData" / "Local" / "uv" / "cache" / "archive-v0"
-    for p in uv_root.glob("*/wc3mcp/formats/blp.py"):
-        pkg_root = str(p.parents[2])
-        if pkg_root not in sys.path:
-            sys.path.insert(0, pkg_root)
-        from wc3mcp.formats import blp
-        return blp
-    raise RuntimeError(f"Could not find wc3mcp/formats/blp.py under {uv_root}")
+    blp, _reader = import_wc3mcp_modules()
+    return blp
 
 
 def apply_unlimited_banner(im: Image.Image) -> Image.Image:
@@ -130,9 +115,10 @@ def _jass_str(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def build_jass_globals() -> str:
+def build_jass_globals(version: str | None = None) -> str:
+    header = f"// === HWBot globals (v{version}) ===" if version else "// === HWBot globals ==="
     return "\n".join([
-        "// === HWBot globals ===",
+        header,
         "boolean array udg_hwBotActive",
         "integer array udg_hwBotArch",
         "integer array udg_hwBotDiffPct",
@@ -810,7 +796,7 @@ endfunction
     return init_table + "\n" + core.strip() + "\n"
 
 
-def patch_war3map_j(j_text: str, archetypes: list[dict]) -> str:
+def patch_war3map_j(j_text: str, archetypes: list[dict], version: str | None = None) -> str:
     j_text = j_text.replace("\r\n", "\n").replace("\r", "\n")
 
     # Sanity check: no duplicate udg_hw / HWTourn symbols
@@ -819,7 +805,7 @@ def patch_war3map_j(j_text: str, archetypes: list[dict]) -> str:
             raise RuntimeError(f"Symbol {sym} already exists in war3map.j")
 
     # 1. Inject globals before first endglobals
-    g_block = build_jass_globals()
+    g_block = build_jass_globals(version=version)
     assert "\nendglobals\n" in j_text, "Missing endglobals"
     j_text, n = re.subn(r"(\nendglobals\n)", lambda m: "\n" + g_block + m.group(1), j_text, count=1)
     assert n == 1, "Failed to inject globals"
@@ -1059,7 +1045,13 @@ def patch_war3map_j_unlimited(j_text: str) -> str:
     return j.replace("\n", "\r\n")
 
 
-def patch_wts_title(wts_text: str, title: str = NEW_TITLE, strip_unit_limits: bool = False) -> str:
+def patch_wts_title(
+    wts_text: str,
+    title: str = NEW_TITLE,
+    *,
+    version: str | None = None,
+    strip_unit_limits: bool = False,
+) -> str:
     updates = {
         2334: title,
         1815: "|cffffcc00Short|r - 15 rounds.",
@@ -1072,10 +1064,17 @@ def patch_wts_title(wts_text: str, title: str = NEW_TITLE, strip_unit_limits: bo
         pat = rf"(STRING\s+{sid}\s*\r?\n\{{\r?\n)(.*?)(\r?\n\}})"
         out, n = re.subn(pat, lambda m, v=val: m.group(1) + v + m.group(3), out, count=1, flags=re.S)
         assert n == 1, f"Failed to update STRING {sid} in war3map.wts"
+
+    desc_prefix: str | None = None
     if strip_unit_limits:
+        tag = f"UNLIMITED v{version}" if version else "UNLIMITED"
         desc_prefix = (
-            "|cffffcc00UNLIMITED:|r All warriors and Blacksmith upgrades unlocked with no unit caps or 250 value requirement.|n|n"
+            f"|cffffcc00{tag}:|r All warriors and Blacksmith upgrades unlocked with no unit caps or 250 value requirement.|n|n"
         )
+    elif version:
+        desc_prefix = f"|cffffcc00Bots Edition v{version}|r|n|n"
+
+    if desc_prefix is not None:
         pat_desc = r"(STRING\s+5327\s*\r?\n\{\r?\n)(.*?)(\r?\n\})"
         out, n_desc = re.subn(
             pat_desc,
@@ -1085,6 +1084,8 @@ def patch_wts_title(wts_text: str, title: str = NEW_TITLE, strip_unit_limits: bo
             flags=re.S,
         )
         assert n_desc == 1, "Failed to update STRING 5327 in war3map.wts"
+
+    if strip_unit_limits:
         limit_pat = (
             r"(?:\|n)+[ \t]*(?:\|c[0-9a-fA-F]{8})*YOU CAN[ \t]+HA"
             r"(?:\|c[0-9a-fA-F]{8})*VE[ \t]+(?:ONLY[ \t]+)?(?:ONE|FOUR|\d+)[ \t]+"
@@ -1095,17 +1096,43 @@ def patch_wts_title(wts_text: str, title: str = NEW_TITLE, strip_unit_limits: bo
     return out
 
 
-def build(variant_key: str = "bots") -> Path:
+def build(
+    variant_key: str = "bots",
+    *,
+    version: SemVer | str | None = None,
+    out_dir: Path | None = None,
+    base_map: Path | None = None,
+    verify_base_hash: bool = True,
+) -> Path:
     v = VARIANTS[variant_key]
-    out_map = ROOT / "build" / v.filename
+    ver = (
+        version
+        if isinstance(version, SemVer)
+        else (SemVer.parse(version) if version else read_version(PATHS.version_file))
+    )
+    ver_str = str(ver)
+    orig_map = Path(base_map) if base_map else ORIG_MAP
+    if not orig_map.is_file():
+        raise FileNotFoundError(f"Base map not found: {orig_map}")
+    if verify_base_hash:
+        actual_sha = file_sha256(orig_map)
+        if actual_sha != BASE_MAP_SHA256:
+            raise RuntimeError(
+                f"Base map SHA-256 mismatch for {orig_map}: got {actual_sha}, expected {BASE_MAP_SHA256}"
+            )
+
+    target_dir = Path(out_dir) if out_dir else PATHS.build_dir
+    out_map = target_dir / v.filename(ver_str)
+    title = v.title(ver_str)
+
     data = json.loads(ARCH_JSON.read_text(encoding="utf-8"))
     archetypes = data["archetypes"]
-    arch = ma.MPQArchive.open(ORIG_MAP)
+    arch = ma.MPQArchive.open(orig_map)
     names = [n for n in arch.listfile() if n not in ("(listfile)", "(attributes)")]
     files = {n: arch.read(n) for n in names}
 
     j_orig = files["war3map.j"].decode("utf-8", "replace")
-    j_new = patch_war3map_j(j_orig, archetypes)
+    j_new = patch_war3map_j(j_orig, archetypes, version=ver_str)
     if v.unlimited_units:
         j_new = patch_war3map_j_unlimited(j_new)
         w3u_new, cleared = clear_w3u_requirements(files["war3map.w3u"], clear_ureq=True)
@@ -1118,7 +1145,7 @@ def build(variant_key: str = "bots") -> Path:
 
     wts_orig = files["war3map.wts"].decode("utf-8", "replace")
     files["war3map.wts"] = patch_wts_title(
-        wts_orig, title=v.title, strip_unit_limits=v.unlimited_units
+        wts_orig, title=title, version=ver_str, strip_unit_limits=v.unlimited_units
     ).encode("utf-8")
 
     assert "fullscreen.blp" in files, "Missing fullscreen.blp in original archive"
@@ -1130,22 +1157,70 @@ def build(variant_key: str = "bots") -> Path:
     files["fullscreen.blp"] = loading_blp
     files["war3mappreview.tga"] = preview_tga
 
-    new_prefix = ma.update_hm3w_title(arch.prefix, v.title)
+    new_prefix = ma.update_hm3w_title(arch.prefix, title)
     out_bytes = ma.write_w3x(files, new_prefix)
-    out_map.parent.mkdir(parents=True, exist_ok=True)
-    out_map.write_bytes(out_bytes)
-    (out_map.parent / v.script_dump).write_text(j_new, encoding="utf-8")
+    atomic_write_bytes(out_map, out_bytes)
+    atomic_write_text(target_dir / v.script_dump, j_new)
     print(
-        f"Built [{v.key}] {out_map} ({len(out_bytes)} bytes, war3map.j {len(j_new)} chars, "
+        f"Built [{v.key}] v{ver_str} -> {out_map} ({len(out_bytes)} bytes, war3map.j {len(j_new)} chars, "
         f"fullscreen.blp {len(loading_blp)}B, war3mappreview.tga {len(preview_tga)}B)"
     )
     return out_map
 
 
+def write_build_manifest(
+    out_dir: Path,
+    version: SemVer | str,
+    built_paths: dict[str, Path],
+    base_map: Path,
+    root: Path | None = None,
+) -> Path:
+    ver_str = str(version)
+    manifest = {
+        "version": ver_str,
+        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "git": git_info(root or ROOT),
+        "base_map": {
+            "filename": base_map.name,
+            "path": str(base_map),
+            "sha256": file_sha256(base_map),
+        },
+        "artifacts": {
+            key: {
+                "filename": path.name,
+                "size": path.stat().st_size,
+                "sha256": file_sha256(path),
+                "title": VARIANTS[key].title(ver_str),
+            }
+            for key, path in built_paths.items()
+        },
+    }
+    manifest_path = out_dir / "build-manifest.json"
+    atomic_write_text(manifest_path, json.dumps(manifest, indent=2) + "\n")
+    return manifest_path
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Build Holy War Bots map variants.")
     ap.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    ap.add_argument("--version", default=None, help="Override SemVer (default: VERSION file)")
+    ap.add_argument("--out-dir", type=Path, default=None, help="Override build output directory")
+    ap.add_argument("--base-map", type=Path, default=None, help="Override base HolyWarAnniversaryFinal.w3x")
+    ap.add_argument("--allow-unverified-base", action="store_true", help="Skip base map SHA-256 check")
     args = ap.parse_args()
+
+    ver = SemVer.parse(args.version) if args.version else read_version(PATHS.version_file)
+    out_dir = args.out_dir or PATHS.build_dir
+    base_map = args.base_map or ORIG_MAP
     keys = tuple(VARIANTS.keys()) if args.variant == "all" else (args.variant,)
+    built: dict[str, Path] = {}
     for k in keys:
-        build(k)
+        built[k] = build(
+            k,
+            version=ver,
+            out_dir=out_dir,
+            base_map=base_map,
+            verify_base_hash=not args.allow_unverified_base,
+        )
+    mpath = write_build_manifest(out_dir, ver, built, base_map, ROOT)
+    print(f"Wrote build manifest: {mpath}")

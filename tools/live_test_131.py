@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import os
 import re
 import shutil
 import struct
@@ -12,25 +13,28 @@ import time
 import zlib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
+from project_config import find_built_map, load_paths
 
-BUILD_MAP = ROOT / "build" / "HolyWarAnniversaryFinal_Bots.w3x"
-TEST_MAP = ROOT / "build" / "_live_bot_test.w3x"
-JASS_DIR = ROOT / "tools" / "jass"
-WC3_DIR = Path(r"C:\Program Files (x86)\wc3_2025")
-WC3_EXE = WC3_DIR / "x86" / "Warcraft III.exe"
-CMD_DATA = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\CustomMapData\hwbot_test")
-WC3_SHOTS = Path(r"C:\Users\Дмитрий\Documents\Warcraft III\Screenshots")
+_PATHS = load_paths()
+ROOT = _PATHS.root
+BUILD_MAP = find_built_map("bots", paths=_PATHS)
+TEST_MAP = _PATHS.build_dir / "_live_bot_test.w3x"
+JASS_DIR = _PATHS.jass_dir
+WC3_EXE = _PATHS.wc3_exe
+WC3_DIR = WC3_EXE.parents[1]
+CMD_DATA = _PATHS.wc3_custom_data
+WC3_SHOTS = _PATHS.wc3_maps_dir.parents[1] / "Screenshots"
 RESULT_FILE = CMD_DATA / "result.txt"
 SHOT_MARKERS = [
     ("shot_base.txt", "wc3_bot_base.png"),
     ("shot_r1.txt", "wc3_r1_battle.png"),
     ("shot_duel.txt", "wc3_r3_duel.png"),
 ]
-SHOT_DIR = ROOT / "build" / "screenshots"
-ARTIFACT_DIR = Path(r"C:\Users\Дмитрий\.gemini\antigravity\brain\452f3cf5-df08-41e9-8ced-5436017f06a9")
+SHOT_DIR = _PATHS.build_dir / "screenshots"
+_ART_ENV = os.environ.get("HOLYWAR_ARTIFACT_DIR")
+ARTIFACT_DIR: Path | None = Path(_ART_ENV) if _ART_ENV else None
 
 
 class _RECT(ctypes.Structure):
@@ -306,7 +310,10 @@ def run_live() -> tuple[list[str], list[Path]]:
         p = CMD_DATA / fn
         if p.exists():
             p.unlink()
-        for old_png in (SHOT_DIR / png_name, ARTIFACT_DIR / png_name):
+        old_targets = [SHOT_DIR / png_name]
+        if ARTIFACT_DIR is not None:
+            old_targets.append(ARTIFACT_DIR / png_name)
+        for old_png in old_targets:
             if old_png.exists():
                 old_png.unlink()
     if RESULT_FILE.exists():
@@ -331,10 +338,14 @@ def run_live() -> tuple[list[str], list[Path]]:
                     out_png = SHOT_DIR / png_name
                     how = capture_wc3_window(out_png)
                     if out_png.exists():
-                        art_png = ARTIFACT_DIR / png_name
-                        shutil.copy2(out_png, art_png)
-                        saved_shots.append(art_png)
-                        print(f"[SHOT] {png_name} via {how} -> {art_png.stat().st_size}B")
+                        if ARTIFACT_DIR is not None:
+                            art_png = ARTIFACT_DIR / png_name
+                            shutil.copy2(out_png, art_png)
+                            saved_shots.append(art_png)
+                            print(f"[SHOT] {png_name} via {how} -> {art_png.stat().st_size}B")
+                        else:
+                            saved_shots.append(out_png)
+                            print(f"[SHOT] {png_name} via {how} -> {out_png.stat().st_size}B")
                     else:
                         print(f"[SHOT] {png_name} FAILED: {how}")
             if RESULT_FILE.exists() and RESULT_FILE.stat().st_size > 0:
