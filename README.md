@@ -12,28 +12,32 @@
 
 </div>
 
-Automated build, verification, and release pipeline for custom Warcraft III `Holy War: Anniversary Edition Final` maps. The repository turns the unmodified original `.w3x` archive into two playable map editions with full 22-archetype AI bots, deterministic tournament scheduling, custom art, and SemVer releases.
+Automated build, verification, and release pipeline for custom Warcraft III `Holy War: Anniversary Edition Final` maps. The repository patches the unmodified original `.w3x` archive into a single unified map with 22-archetype AI bots, deterministic tournament scheduling, runtime Unlimited Mode, custom art, and SemVer releases.
 
-## Map editions
+## Unified map & Unlimited Mode
 
-| Edition | In-game lobby title | Release filename | Key changes over original map |
-| --- | --- | --- | --- |
-| Bots | `Holy War: Anniversary Edition Final (Bots) v1.0.0` | `HolyWarAnniversaryFinal_Bots_v1.0.0.w3x` | 22-archetype AI, 3 difficulty levels, fixed tournament scheduling, custom loading and preview art |
-| Unlimited | `Holy War Unlimited v1.0.0` | `HolyWar_Unlimited_v1.0.0.w3x` | Everything in Bots plus unit caps removed, 131 unit requirements and 6 blacksmith requirements cleared |
+| In-game lobby title | Release filename | Unlimited Mode activation |
+| --- | --- | --- |
+| `Holy War: Anniversary Edition Final (Bots) v1.1.0` | `HolyWarAnniversaryFinal_Bots_v1.1.0.w3x` | Walk into the Unlimited Circle of Power, press `[U]` on the selector hero, or type `-unlim` / `-unlimited` |
+
+- **Normal mode by default.** Standard unit caps and tech requirements remain active unless Unlimited Mode is toggled on.
+- **Pre-game toggle.** During Mode Select, walk into the Unlimited Circle of Power, cast `[U] Unlimited Mode` (`A99U`) on the selector hero, or type `-unlim` / `-unlimited` in host chat.
+- **Mid-game activation.** Typing `-unlim` or `-unlimited` in host chat after confirmation unlocks all unit caps, warrior prerequisites (`udep='h99U'` + `'R006'`/`'R010'`), and Blacksmith 250-value limits without restarting.
 
 ## Key features
 
 - **Bot AI across 22 archetypes.** Computer players pick from 22 extracted race and build archetypes across Easy, Normal, and Insane difficulties.
 - **Deterministic tournament schedule.** Supports 2 to 6 players across Short (15 rounds), Medium (30 rounds), and Long (45 rounds) modes with `-em` adding 45 rounds and 1-cycle tie overtime.
-- **Unlimited mode without DarkGift regressions.** Clears 131 `ureq` unit entries, clears 6 `h00Z` upgrade requirements, and disables JASS unit caps while keeping `udg_UniqueUnits` intact for DarkGift.
-- **Custom loading screen and map preview.** Encodes a 512x512 BLP1 loading screen (`fullscreen.blp`) and a 256x256 TGA preview (`war3mappreview.tga`), adding a distinct banner on the Unlimited edition.
+- **Runtime Unlimited without DarkGift regressions.** Wires `udep='h99U'` across 68 unit prerequisites in `war3map.w3u`, adds `[U] Unlimited Mode` (`A99U`) to `war3map.w3a`, leaves `war3map.w3q` untouched, and guards JASS unit caps with `udg_hwUnlimitedMode` while keeping `udg_UniqueUnits` intact for DarkGift.
+- **Custom loading screen and map preview.** Encodes a 512x512 BLP1 loading screen (`fullscreen.blp`) and a 256x256 TGA preview (`war3mappreview.tga`).
 - **Read-only verification and atomic release pipeline.** Checks `pjass.exe` syntax, byte-level MPQ parity on untouched files, `wc3-map-tools` validation, economy simulation, SemVer stamping, and `SHA256SUMS.txt` integrity.
 
 ## Download and play
 
-1. Download the `.w3x` files from the [latest GitHub release](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest).
-2. Copy the downloaded maps into `Documents\Warcraft III\Maps\Download\`.
-3. Launch Warcraft III 1.31.1, open **Local Area Network** or **Single Player**, and select either **Holy War: Anniversary Edition Final (Bots)** or **Holy War Unlimited**.
+1. Download `HolyWarAnniversaryFinal_Bots_v*.w3x` from the [latest GitHub release](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest).
+2. Copy the downloaded map into `Documents\Warcraft III\Maps\Download\`.
+3. Launch Warcraft III 1.31.1, open **Local Area Network** or **Single Player**, and select **Holy War: Anniversary Edition Final (Bots)**.
+4. Optionally enable Unlimited Mode in Mode Select (`[U]` or Circle of Power) or anytime in chat with `-unlim`.
 
 ## Build, verify, and release
 
@@ -52,14 +56,14 @@ Check version, git state, build hashes, and Warcraft III deploy status:
 python tools/release.py status
 ```
 
-Build and verify both map variants at the active version in `VERSION`:
+Build and verify the unified map at the active version in `VERSION`:
 
 ```powershell
 python tools/release.py build --variant all
 python tools/release.py verify --variant all
 ```
 
-Deploy verified maps into your local Warcraft III `Maps\Download` directory and move older versions to `_archive`:
+Deploy the verified map into your local Warcraft III `Maps\Download` directory and move older or forked maps to `_archive`:
 
 ```powershell
 python tools/release.py deploy --prune-old --dry-run

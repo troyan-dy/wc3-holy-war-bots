@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-09
+
+### Changed
+- Merged the `HolyWar_Unlimited` fork into the single unified `HolyWarAnniversaryFinal_Bots` map.
+- `release.py deploy --prune-old` now automatically archives leftover `HolyWar_Unlimited*.w3x` maps into `_archive`.
+
+### Added
+- Runtime **Unlimited Mode** toggle during Mode Select via the Unlimited Circle of Power or `[U]` (`A99U`) ability on the selector hero.
+- Host chat commands `-unlim` and `-unlimited` to toggle Unlimited Mode before game confirmation or enable it at any point mid-game.
+- Dynamic `udep='h99U'` dependency-equivalent wiring across all 68 required unit types in `war3map.w3u` so normal games keep standard tech trees and caps until Unlimited Mode is activated.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added
