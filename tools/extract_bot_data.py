@@ -185,7 +185,7 @@ def extract(map_path: Path = DEFAULT_MAP, out_path: Path = OUT_JSON) -> dict:
             "units": unit_list,
         })
 
-    payload = {"source_map": str(map_path), "archetypes": archetypes}
+    payload = {"source_map": map_path.name, "archetypes": archetypes}
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return payload

@@ -1,60 +1,95 @@
-# Holy War Bots Release Pipeline
+<div align="center">
 
-Build, verify, package, and deploy `HolyWarAnniversaryFinal_Bots` and `HolyWar_Unlimited` from the unmodified `HolyWarAnniversaryFinal.w3x` base map.
+# Warcraft III: Holy War Bots & Unlimited
 
-## Prerequisites
+[![Release](https://img.shields.io/github/v/release/troyan-dy/wc3-holy-war-bots?style=flat-square)](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest)
+[![Tests](https://img.shields.io/github/actions/workflow/status/troyan-dy/wc3-holy-war-bots/test.yml?branch=main&label=tests&style=flat-square)](https://github.com/troyan-dy/wc3-holy-war-bots/actions/workflows/test.yml)
+![Warcraft III](https://img.shields.io/badge/Warcraft%20III-1.31.1-blue?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat-square)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-- Python 3.12 with `Pillow` installed
-- `wc3mcp` cached in `AppData\Local\uv\cache\archive-v0`
+<img src="data/art/loading_screen.png" alt="Holy War Bots loading screen" width="760">
+
+</div>
+
+Automated build, verification, and release pipeline for custom Warcraft III `Holy War: Anniversary Edition Final` maps. The repository turns the unmodified original `.w3x` archive into two playable map editions with full 22-archetype AI bots, deterministic tournament scheduling, custom art, and SemVer releases.
+
+## Map editions
+
+| Edition | In-game lobby title | Release filename | Key changes over original map |
+| --- | --- | --- | --- |
+| Bots | `Holy War: Anniversary Edition Final (Bots) v1.0.0` | `HolyWarAnniversaryFinal_Bots_v1.0.0.w3x` | 22-archetype AI, 3 difficulty levels, fixed tournament scheduling, custom loading and preview art |
+| Unlimited | `Holy War Unlimited v1.0.0` | `HolyWar_Unlimited_v1.0.0.w3x` | Everything in Bots plus unit caps removed, 131 unit requirements and 6 blacksmith requirements cleared |
+
+## Key features
+
+- **Bot AI across 22 archetypes.** Computer players pick from 22 extracted race and build archetypes across Easy, Normal, and Insane difficulties.
+- **Deterministic tournament schedule.** Supports 2 to 6 players across Short (15 rounds), Medium (30 rounds), and Long (45 rounds) modes with `-em` adding 45 rounds and 1-cycle tie overtime.
+- **Unlimited mode without DarkGift regressions.** Clears 131 `ureq` unit entries, clears 6 `h00Z` upgrade requirements, and disables JASS unit caps while keeping `udg_UniqueUnits` intact for DarkGift.
+- **Custom loading screen and map preview.** Encodes a 512x512 BLP1 loading screen (`fullscreen.blp`) and a 256x256 TGA preview (`war3mappreview.tga`), adding a distinct banner on the Unlimited edition.
+- **Read-only verification and atomic release pipeline.** Checks `pjass.exe` syntax, byte-level MPQ parity on untouched files, `wc3-map-tools` validation, economy simulation, SemVer stamping, and `SHA256SUMS.txt` integrity.
+
+## Download and play
+
+1. Download the `.w3x` files from the [latest GitHub release](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest).
+2. Copy the downloaded maps into `Documents\Warcraft III\Maps\Download\`.
+3. Launch Warcraft III 1.31.1, open **Local Area Network** or **Single Player**, and select either **Holy War: Anniversary Edition Final (Bots)** or **Holy War Unlimited**.
+
+## Build, verify, and release
+
+### Prerequisites
+
+- Python 3.12 with `Pillow`
+- `wc3mcp` cached in `AppData\Local\uv\cache\archive-v0` (used by BLP encoding and MPQ parity checks)
 - Node.js with `npx` for `wc3-mcp` validation (`--skip-mcp` bypasses it)
-- Original `HolyWarAnniversaryFinal.w3x` matching SHA-256 `66bbd7bafa313a6cae14b003654a9e69331f9317373527d91a6e674f25c9bfc0`
+- Unmodified `HolyWarAnniversaryFinal.w3x` matching SHA-256 `66bbd7bafa313a6cae14b003654a9e69331f9317373527d91a6e674f25c9bfc0`
 
-## Workflow
+### Common commands
 
-Check current version, git state, build artifacts, and Warcraft III deploy status:
+Check version, git state, build hashes, and Warcraft III deploy status:
 
 ```powershell
 python tools/release.py status
 ```
 
-Build and verify both map variants at the version in `VERSION`:
+Build and verify both map variants at the active version in `VERSION`:
 
 ```powershell
 python tools/release.py build --variant all
 python tools/release.py verify --variant all
 ```
 
-Deploy verified maps into your Warcraft III `Maps\Download` folder and archive older versions:
+Deploy verified maps into your local Warcraft III `Maps\Download` directory and move older versions to `_archive`:
 
 ```powershell
 python tools/release.py deploy --prune-old --dry-run
 python tools/release.py deploy --prune-old
 ```
 
-Create a versioned release directory under `dist/v<version>/` with `SHA256SUMS.txt`, `release-manifest.json`, and `RELEASE_NOTES.md`:
+Create a versioned release bundle in `dist/v<version>/` with `SHA256SUMS.txt`, `release-manifest.json`, and `RELEASE_NOTES.md`:
 
 ```powershell
 python tools/release.py package
 ```
 
-Prepare the next release:
-
-1. Add entries under `## [Unreleased]` in `CHANGELOG.md`.
-2. Run `python tools/release.py bump patch` (`minor`, `major`, or `X.Y.Z`).
-3. Run `python tools/release.py package`.
-4. Commit the updated `VERSION` and `CHANGELOG.md`.
-5. Run `python tools/release.py tag` to create annotated tag `vX.Y.Z`.
-6. Inspect the GitHub release command with `python tools/release.py publish-github`, then pass `--execute` once `origin` is pushed.
-
-Run the pipeline unit tests:
+Run the pipeline unit test suite:
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
+### Release workflow
+
+1. Add release notes under `## [Unreleased]` in `CHANGELOG.md`.
+2. Run `python tools/release.py bump patch` (`minor`, `major`, or `X.Y.Z`).
+3. Run `python tools/release.py package` to build, verify, and bundle `dist/vX.Y.Z/`.
+4. Commit `VERSION` and `CHANGELOG.md`.
+5. Run `python tools/release.py tag` to create annotated git tag `vX.Y.Z`.
+6. Inspect the release command with `python tools/release.py publish-github`, push `main` and the tag, and pass `--execute`.
+
 ## Configuration overrides
 
-`tools/project_config.py` resolves external paths in this order: explicit CLI arguments, environment variables, `.holywar.local.json` (gitignored), and default Windows paths.
+`tools/project_config.py` resolves local paths in this order: explicit CLI arguments, environment variables, `.holywar.local.json` (gitignored), and default Windows paths.
 
 | Setting | Environment variable | Local JSON key |
 | --- | --- | --- |
@@ -69,8 +104,13 @@ python -m unittest discover -s tests -v
 | --- | --- | --- |
 | `VERSION` | Active SemVer string | Yes |
 | `CHANGELOG.md` | Release notes source | Yes |
-| `data/` | Bot archetypes JSON and source art | Yes |
-| `tools/` | Build, verification, MPQ, and release scripts | Yes |
+| `data/` | Bot archetypes JSON and source artwork | Yes |
+| `tools/` | Build, verification, MPQ, live test, and release scripts | Yes |
 | `tests/` | Release pipeline unit tests | Yes |
-| `build/` | Built `.w3x` maps, JASS dumps, manifests | No |
-| `dist/` | Packaged `vX.Y.Z/` release bundles | No |
+| `.github/workflows/` | GitHub Actions CI test workflow | Yes |
+| `build/` | Built `.w3x` maps, JASS dumps, build and deploy manifests | No |
+| `dist/` | Packaged `vX.Y.Z/` release bundles and checksums | No |
+
+## Credits and legal
+
+The Python MPQ repacker, JASS bot scripts, verification checks, and release tooling in this repository are licensed under the [MIT License](LICENSE). Original `HolyWarAnniversaryFinal.w3x` map content and Warcraft III assets remain the property of their respective creators and Blizzard Entertainment.

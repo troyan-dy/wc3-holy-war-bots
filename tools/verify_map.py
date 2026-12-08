@@ -34,7 +34,14 @@ ROOT = PATHS.root
 ORIG_MAP = PATHS.base_map
 ARCH_JSON = PATHS.arch_json
 JASS_DIR = PATHS.jass_dir
-_WC3_BLP, _WC3_READER = import_wc3mcp_modules()
+_WC3_MODULES = None
+
+
+def _get_wc3mcp():
+    global _WC3_MODULES
+    if _WC3_MODULES is None:
+        _WC3_MODULES = import_wc3mcp_modules()
+    return _WC3_MODULES
 
 
 def check_pjass_on_extracted_script(map_path: Path) -> None:
@@ -75,7 +82,8 @@ def check_mpq_parity(v: MapVariant, map_path: Path, ver: SemVer, orig_map: Path 
     assert expected_title in wts
     assert expected_title.encode("utf-8") in built.prefix
 
-    r2 = _WC3_READER.open(map_path)
+    _, wc3_reader = _get_wc3mcp()
+    r2 = wc3_reader.open(map_path)
     assert not r2.problems, f"BenqsXd reader problems: {r2.problems}"
     for n in r2.listfile_names() + ["(listfile)", "(attributes)"]:
         assert r2.read(n) is not None, f"BenqsXd reader failed on {n}"
@@ -245,7 +253,8 @@ def check_custom_art(map_path: Path, orig_map: Path = ORIG_MAP) -> None:
     assert magic == b"BLP1" and comp == 0 and alpha_bits == 8, (magic, comp, alpha_bits)
     assert (w, h) == (512, 512) and pic_type == 4 and has_mips == 1 and active_mips == 10, (w, h, pic_type, has_mips, active_mips)
 
-    blp_im = _WC3_BLP.decode(blp_bytes)
+    wc3_blp, _ = _get_wc3mcp()
+    blp_im = wc3_blp.decode(blp_bytes)
     assert blp_im.size == (512, 512) and blp_im.mode == "RGBA", (blp_im.size, blp_im.mode)
     assert any(lo < hi for lo, hi in blp_im.getextrema()[:3]), "Blank fullscreen.blp"
 
