@@ -21,7 +21,7 @@ def get_build_map() -> Path:
     return find_built_map("bots", paths=_PATHS)
 JASS_DIR = _PATHS.jass_dir
 WC3_EXE = _PATHS.wc3_exe
-WC3_DIR = WC3_EXE.parents[1]
+WC3_DIR = WC3_EXE.parent.parent
 CMD_DATA = _PATHS.wc3_custom_data
 RESULT_FILE = CMD_DATA / "unlimited_result.txt"
 

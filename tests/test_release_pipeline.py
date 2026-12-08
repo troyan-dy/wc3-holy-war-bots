@@ -234,7 +234,9 @@ class TestDeployAndPackage(unittest.TestCase):
             prev_arch = arch_dir / "HolyWar_Unlimited_v1.0.0.w3x"
             prev_arch.write_bytes(b"previous-different-archive")
 
-            # Pre-seed active target under different casing to test case-insensitive keep_names
+            # Pre-seed active target under different casing:
+            # on Windows (nt) normcase matches HolyWars_v1.1.0.w3x, so only old_unlim is pruned;
+            # on case-sensitive POSIX both are distinct paths unless normcase is folded.
             upper_active = wc3_dir / "HOLYWARS_v1.1.0.W3X"
             upper_active.write_bytes(b"old-active-content")
 
@@ -244,7 +246,15 @@ class TestDeployAndPackage(unittest.TestCase):
             self.assertEqual(prev_arch.read_bytes(), b"previous-different-archive")
             archived_copies = list(arch_dir.glob("HolyWar_Unlimited_v1.0.0*.w3x"))
             self.assertEqual(len(archived_copies), 2)
-            self.assertEqual(len(report["pruned"]), 1)
+            self.assertEqual(len(report["pruned"]), 1 if os.name == "nt" else 2)
+
+            # Verify normcase protection logic explicitly on all platforms
+            from release import _find_prunable_files
+
+            upper_active.write_bytes(b"case-variant")
+            with mock.patch("release.os.path.normcase", side_effect=lambda s: s.lower()):
+                prunable = _find_prunable_files(wc3_dir, ("bots",), {"HolyWars_v1.1.0.w3x"}, paths.base_map.resolve())
+            self.assertEqual(prunable, [])
 
             # Concurrent lockfile blocks deploy cleanly
             lock_path = wc3_dir / ".holywar-deploy.lock"

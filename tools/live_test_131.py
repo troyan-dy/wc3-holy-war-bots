@@ -26,9 +26,9 @@ def get_build_map() -> Path:
     return find_built_map("bots", paths=_PATHS)
 JASS_DIR = _PATHS.jass_dir
 WC3_EXE = _PATHS.wc3_exe
-WC3_DIR = WC3_EXE.parents[1]
+WC3_DIR = WC3_EXE.parent.parent
 CMD_DATA = _PATHS.wc3_custom_data
-WC3_SHOTS = _PATHS.wc3_maps_dir.parents[1] / "Screenshots"
+WC3_SHOTS = _PATHS.wc3_maps_dir.parent.parent / "Screenshots"
 RESULT_FILE = CMD_DATA / "result.txt"
 SHOT_MARKERS = [
     ("shot_base.txt", "wc3_bot_base.png"),
