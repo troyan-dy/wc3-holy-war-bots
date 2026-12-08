@@ -11,12 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Renamed the unified map title and filename to **Holy Wars** (`HolyWars_v1.1.0.w3x`, lobby title `Holy Wars v1.1.0`) and removed `Bots Edition` from the in-game map description (`STRING 5327`).
-- Merged the `HolyWar_Unlimited` fork into the single unified `Holy Wars` map.
-- `release.py deploy --prune-old` now automatically archives legacy `HolyWarAnniversaryFinal_Bots*.w3x` and `HolyWar_Unlimited*.w3x` files into `_archive`.
+- Merged the `HolyWar_Unlimited` fork into the single unified `Holy Wars` map while keeping `--variant unlimited` as a deprecated alias with a migration warning.
+- `release.py deploy --prune-old` strictly archives only exact legacy editions (`HolyWarAnniversaryFinal_Bots`, `HolyWar_Unlimited`) and SemVer-tagged releases into `_archive` without touching custom maps or overwriting distinct archives.
+- Annotated the 27 unit-limit tooltips with `(Normal Mode)` so unit descriptions stay accurate in both modes.
 
 ### Added
-- Runtime **Unlimited Mode** toggle during Mode Select via the Unlimited Circle of Power or `[U]` (`A99U`) ability on the selector hero.
-- Host chat commands `-unlim` and `-unlimited` to toggle Unlimited Mode before game confirmation or enable it at any point mid-game.
+- Runtime **Unlimited Mode** toggle during Mode Select via the dedicated Unlimited selector hero & Circle of Power (with Mode Select fog reveal and `Trig_Set_Unique_Units_Actions` race guard) or `[U]` (`A99U`) ability on the selector hero.
+- Dynamic host handoff (`HWUnlim_GetHost`) for `-unlim`/`-unlimited` chat commands across active human slots and automatic Mode Select hero recovery when slot 1 is empty or bot-controlled.
 - Dynamic `udep='h99U'` dependency-equivalent wiring across all 68 required unit types in `war3map.w3u` so normal games keep standard tech trees and caps until Unlimited Mode is activated.
 
 ## [1.0.0] - 2026-12-09

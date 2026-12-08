@@ -319,6 +319,10 @@ def update_hm3w_title(prefix: bytes, new_title: str) -> bytes:
     end = prefix.index(b"\x00", 8)
     flags, maxp = struct.unpack_from("<II", prefix, end + 1)
     title_bytes = new_title.encode("utf-8") + b"\x00"
+    if 8 + len(title_bytes) + 8 > 512:
+        raise ValueError(
+            f"HM3W map title too long ({len(title_bytes) - 1} UTF-8 bytes; max 495)"
+        )
     new_prefix = bytearray(512)
     new_prefix[0:8] = prefix[0:8]
     p = 8

@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, deque
 import io
 import json
 import random
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,17 +17,20 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mpq_archive as ma
-from build_bots_map import patch_w3a_runtime_unlimited, patch_w3u_runtime_unlimited
+from build_bots_map import parse_raw_objmods, patch_w3a_runtime_unlimited, patch_w3u_runtime_unlimited
 from extract_bot_data import parse_objmods
 from project_config import (
     BASE_MAP_SHA256,
     VARIANTS,
+    VARIANT_CHOICES,
     MapVariant,
+    ProjectPaths,
     SemVer,
     file_sha256,
     import_wc3mcp_modules,
     load_paths,
     read_version,
+    resolve_variant_keys,
 )
 
 PATHS = load_paths()
@@ -44,12 +48,12 @@ def _get_wc3mcp():
     return _WC3_MODULES
 
 
-def check_pjass_on_extracted_script(map_path: Path) -> None:
+def check_pjass_on_extracted_script(map_path: Path, jass_dir: Path = JASS_DIR) -> None:
     arch = ma.MPQArchive.open(map_path)
     jbytes = arch.read("war3map.j")
     assert jbytes is not None
     r = subprocess.run(
-        [str(JASS_DIR / "pjass.exe"), str(JASS_DIR / "common.j"), str(JASS_DIR / "Blizzard.j"), "-"],
+        [str(jass_dir / "pjass.exe"), str(jass_dir / "common.j"), str(jass_dir / "Blizzard.j"), "-"],
         input=jbytes,
         capture_output=True,
         timeout=30,
@@ -93,8 +97,15 @@ def check_mpq_parity(v: MapVariant, map_path: Path, ver: SemVer, orig_map: Path 
 
 
 def check_godmephisto_mcp(v: MapVariant, map_path: Path, ver: SemVer) -> None:
+    npx_bin = shutil.which("npx") or shutil.which("npx.cmd")
+    if npx_bin is None:
+        win_default = Path(r"C:\Program Files\nodejs\npx.cmd")
+        if win_default.is_file():
+            npx_bin = str(win_default)
+    if npx_bin is None:
+        raise FileNotFoundError("Could not locate 'npx' or 'npx.cmd' on PATH")
     p = subprocess.Popen(
-        [r"C:\Program Files\nodejs\npx.cmd", "-y", "wc3-mcp"],
+        [npx_bin, "-y", "wc3-mcp"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -109,7 +120,13 @@ def check_godmephisto_mcp(v: MapVariant, map_path: Path, ver: SemVer) -> None:
         json.dumps({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_files","arguments":{"map":str(map_path),"brief":True}}}),
         json.dumps({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"validate","arguments":{"map":str(map_path)}}}),
     ]) + "\n"
-    out, _ = p.communicate(input=reqs, timeout=30)
+    try:
+        out, err = p.communicate(input=reqs, timeout=30)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+        raise
+    assert p.returncode == 0, f"wc3-mcp exited with {p.returncode}: {err}"
     resps = {}
     for line in out.splitlines():
         d = json.loads(line)
@@ -122,11 +139,12 @@ def check_godmephisto_mcp(v: MapVariant, map_path: Path, ver: SemVer) -> None:
     lf = json.loads(resps[3]["result"]["content"][0]["text"])
     assert lf["totalCount"] == 346, lf
     val = json.loads(resps[4]["result"]["content"][0]["text"])
-    print(f"[PASS] wc3-map-tools [{v.key}] map_info={info['name']!r}, totalFiles={lf['totalCount']}, validate={str(val)[:200]}")
+    assert val.get("valid") is True and val.get("errors") == 0 and val.get("warnings") == 0, val
+    print(f"[PASS] wc3-map-tools [{v.key}] map_info={info['name']!r}, totalFiles={lf['totalCount']}, validate={val}")
 
 
-def simulate_economy() -> None:
-    data = json.loads(ARCH_JSON.read_text(encoding="utf-8"))
+def simulate_economy(arch_json: Path = ARCH_JSON) -> None:
+    data = json.loads(arch_json.read_text(encoding="utf-8"))
     rng = random.Random(42)
     min_r1_units = 999
     min_r25_val = 10**9
@@ -270,6 +288,58 @@ def check_custom_art(map_path: Path, orig_map: Path = ORIG_MAP) -> None:
     print(f"[PASS] Custom art verified: fullscreen.blp (BLP1 512x512 {len(blp_bytes)}B), war3mappreview.tga (TGA 256x256x24 {len(tga_bytes)}B)")
 
 
+def check_mode_select_walkability(map_path: Path) -> None:
+    built = ma.MPQArchive.open(map_path)
+    wpm = built.read("war3map.wpm")
+    w3e = built.read("war3map.w3e")
+    j = built.read("war3map.j").decode("utf-8", "replace").replace("\r\n", "\n")
+    assert wpm is not None and w3e is not None, "Missing war3map.wpm or war3map.w3e"
+
+    magic, _ver, w, h = struct.unpack_from("<4sIII", wpm, 0)
+    assert magic == b"MP3W", f"Unexpected wpm magic: {magic!r}"
+    off = 13
+    gcnt, = struct.unpack_from("<I", w3e, off)
+    off += 4 + 4 * gcnt
+    ccnt, = struct.unpack_from("<I", w3e, off)
+    off += 4 + 4 * ccnt
+    _mw, _mh, cx, cy = struct.unpack_from("<IIff", w3e, off)
+    cells = wpm[16:]
+
+    m_hero = re.search(
+        r"set udg_hwUnlimHero=CreateUnit\([^,]+,'hrdh',(-?\d+\.\d+),(-?\d+\.\d+),", j
+    )
+    m_circle = re.search(
+        r"set udg_hwUnlimCircle=CreateUnit\([^,]+,'ncp3',(-?\d+\.\d+),(-?\d+\.\d+),", j
+    )
+    assert m_hero and m_circle, "Missing udg_hwUnlimHero or udg_hwUnlimCircle spawn in war3map.j"
+    hx, hy = float(m_hero.group(1)), float(m_hero.group(2))
+    tx, ty = float(m_circle.group(1)), float(m_circle.group(2))
+
+    def world_to_cell(wx: float, wy: float) -> tuple[int, int]:
+        return int((wx - cx) // 32), int((wy - cy) // 32)
+
+    def walkable(gx: int, gy: int) -> bool:
+        return 0 <= gx < w and 0 <= gy < h and (cells[gy * w + gx] & 0x02) == 0
+
+    start = world_to_cell(hx, hy)
+    goal = world_to_cell(tx, ty)
+    assert walkable(*start), f"udg_hwUnlimHero cell {start} is unwalkable"
+    assert walkable(*goal), f"udg_hwUnlimCircle cell {goal} is unwalkable"
+
+    dist = {start: 0}
+    q = deque([start])
+    while q and goal not in dist:
+        gx, gy = q.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = gx + dx, gy + dy
+            if (nx, ny) not in dist and walkable(nx, ny):
+                dist[(nx, ny)] = dist[(gx, gy)] + 1
+                q.append((nx, ny))
+
+    assert goal in dist, f"udg_hwUnlimCircle {goal} unreachable from udg_hwUnlimHero {start}"
+    print(f"[PASS] Mode Select walkability verified: {start} -> {goal} reachable ({dist[goal]} WPM cells)")
+
+
 def check_runtime_unlimited(
     map_path: Path,
     ver: SemVer,
@@ -284,17 +354,51 @@ def check_runtime_unlimited(
     rt_u, u_stats_noop = patch_w3u_runtime_unlimited(orig_w3u_bytes, apply=False)
     assert rt_u == orig_w3u_bytes and u_stats_noop["udep_count"] == 0, "Lossless w3u round-trip failed"
 
-    orig_w3u = parse_objmods(orig_w3u_bytes, levels=False)
+    orig_u_ver, orig_u_tables = parse_raw_objmods(orig_w3u_bytes, levels=False)
+    built_u_ver, built_u_tables = parse_raw_objmods(built_w3u_bytes, levels=False)
+    assert orig_u_ver == built_u_ver
+    assert len(built_u_tables[0]) == len(orig_u_tables[0])
+    assert len(built_u_tables[1]) == len(orig_u_tables[1]) + 1
+    assert built_u_tables[1][-1][1] == b"h99U"
+
+    expected_ureq_ids: set[bytes] = set()
+    for entries in orig_u_tables:
+        for _bid, _nid, _sf, mods in entries:
+            for mid, vtype, _lp, raw_val, _em in mods:
+                if mid == b"ureq" and vtype == 3:
+                    for tok in raw_val[:-1].split(b","):
+                        tok = tok.strip()
+                        if len(tok) == 4 and not tok.startswith(b"R"):
+                            expected_ureq_ids.add(tok)
+    assert len(expected_ureq_ids) == 68, f"Expected 68 ureq tokens, got {len(expected_ureq_ids)}"
+
+    actual_udep_ids: set[bytes] = set()
+    for tbl_idx in range(2):
+        orig_entries = orig_u_tables[tbl_idx]
+        built_entries = built_u_tables[tbl_idx][: len(orig_entries)]
+        for (obid, onid, osf, omods), (bbid, bnid, bsf, bmods) in zip(orig_entries, built_entries):
+            assert (obid, onid, osf) == (bbid, bnid, bsf)
+            uid = obid if onid == b"\x00\x00\x00\x00" else onid
+            udep_mods = [m for m in bmods if m[0] == b"udep"]
+            if uid in expected_ureq_ids:
+                assert len(udep_mods) == 1 and udep_mods[0][3] == b"h99U\x00", uid
+                actual_udep_ids.add(uid)
+                assert [m for m in bmods if m[0] != b"udep"] == [m for m in omods if m[0] != b"udep"], uid
+            elif uid == b"hrdh":
+                assert [m for m in bmods if m[0] != b"uabi"] == [m for m in omods if m[0] != b"uabi"], uid
+                assert not udep_mods, "hrdh must not get udep"
+            else:
+                assert bmods == omods, f"Unexpected war3map.w3u diff on {uid!r}"
+    assert actual_udep_ids == expected_ureq_ids, (
+        actual_udep_ids ^ expected_ureq_ids
+    )
+
     built_w3u = parse_objmods(built_w3u_bytes, levels=False)
-    assert len(orig_w3u) == 577 and len(built_w3u) == 578, (len(orig_w3u), len(built_w3u))
-    assert "h99U" in built_w3u and "h99U" not in orig_w3u
+    assert len(built_w3u) == 578
     assert built_w3u["h99U"][0] == "hhou"
     assert built_w3u["h99U"][1].get("uabi") == "Aloc,Avul"
     assert built_w3u["h99U"][1].get("ufoo") == 0
     assert built_w3u["hrdh"][1].get("uabi") == "Avul,A01Z,A99U"
-
-    udep_units = [uid for uid, (_, props) in built_w3u.items() if props.get("udep") == "h99U"]
-    assert len(udep_units) == 68, f"Expected 68 udep='h99U' units, got {len(udep_units)}"
 
     orig_w3a_bytes = orig.read("war3map.w3a")
     built_w3a_bytes = built.read("war3map.w3a")
@@ -302,8 +406,15 @@ def check_runtime_unlimited(
     rt_a, a_stats_noop = patch_w3a_runtime_unlimited(orig_w3a_bytes, apply=False)
     assert rt_a == orig_w3a_bytes and not a_stats_noop["added_a99u"], "Lossless w3a round-trip failed"
 
+    orig_a_ver, orig_a_tables = parse_raw_objmods(orig_w3a_bytes, levels=True)
+    built_a_ver, built_a_tables = parse_raw_objmods(built_w3a_bytes, levels=True)
+    assert orig_a_ver == built_a_ver
+    assert built_a_tables[0] == orig_a_tables[0], "Standard w3a table modified"
+    assert len(built_a_tables[1]) == len(orig_a_tables[1]) + 1
+    assert built_a_tables[1][:-1] == orig_a_tables[1], "Existing custom w3a abilities modified"
+    assert built_a_tables[1][-1][1] == b"A99U"
+
     built_w3a = parse_objmods(built_w3a_bytes, levels=True)
-    assert "A99U" in built_w3a
     assert built_w3a["A99U"][0] == "AAns"
     assert built_w3a["A99U"][1].get("abpx") == 2 and built_w3a["A99U"][1].get("abpy") == 2
     assert built_w3a["A99U"][1].get("ahky") == "U" and built_w3a["A99U"][1].get("Ans5") == "webon"
@@ -316,11 +427,14 @@ def check_runtime_unlimited(
         return m.group(1)
 
     for sym in (
+        "HWUnlim_GetHost",
         "HWUnlim_InitModeUI",
         "HWUnlim_TogglePreGame",
         "HWUnlim_ApplyForPlayer",
         "HWUnlim_Activate",
         "HWUnlim_OnModeConfirm",
+        "udg_hwUnlimHero",
+        "udg_hwModeFog",
         '"-unlim"',
         '"-unlimited"',
     ):
@@ -328,19 +442,28 @@ def check_runtime_unlimited(
 
     suu = extract_fn("Trig_Set_Unique_Units_Actions")
     assert "udg_UniqueUnits[1]='u007'" in suu and "udg_UniqueUnits[60]='h02H'" in suu
-    assert "if not udg_hwUnlimitedMode then" in suu
+    assert "if not (udg_hwModeConfirmed and udg_hwUnlimitedMode) then" in suu
 
-    for fn in ("Trig_GetSoldierUpgrade_Actions", "Trig_SellUnit_Actions"):
-        body = extract_fn(fn)
-        assert "if not udg_hwUnlimitedMode then" in body, f"Missing udg_hwUnlimitedMode guard in {fn}"
+    gsu = extract_fn("Trig_GetSoldierUpgrade_Actions")
+    su = extract_fn("Trig_SellUnit_Actions")
+    for fn_name, fn_body, uid in (
+        ("Trig_GetSoldierUpgrade_Actions", gsu, "u00G"),
+        ("Trig_GetSoldierUpgrade_Actions", gsu, "u007"),
+    ):
+        expected = f"if not udg_hwUnlimitedMode then\ncall SetPlayerTechMaxAllowedSwap('{uid}',0,GetOwningPlayer(GetTriggerUnit()))\nendif"
+        assert expected in fn_body, f"Missing {uid} cap guard in {fn_name}"
+    for uid in ("u00G", "u007"):
+        expected = f"if not udg_hwUnlimitedMode then\ncall SetPlayerTechMaxAllowedSwap('{uid}',1,GetOwningPlayer(udg_soldedUnit[udg_pRR]))\nendif"
+        assert expected in su, f"Missing {uid} sell cap guard in Trig_SellUnit_Actions"
 
     wts = built.read("war3map.wts").decode("utf-8", "replace")
     m_desc = re.search(r"STRING\s+5327\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
     assert m_desc and "Unlimited Mode" in m_desc.group(1) and "-unlim" in m_desc.group(1)
+    assert wts.count("(Normal Mode)") == 27, f"Expected 27 (Normal Mode) tooltips, got {wts.count('(Normal Mode)')}"
 
     print(
-        f"[PASS] Runtime Unlimited checks verified: 578 w3u units (+h99U, 68 udep='h99U', hrdh+A99U), "
-        f"w3a (+A99U [U]), w3q untouched, JASS runtime toggle & -unlim wired"
+        f"[PASS] Runtime Unlimited checks verified: 578 w3u units (+h99U, exact 68 udep='h99U', hrdh+A99U), "
+        f"lossless w3a/w3u diff, 27 Normal Mode tooltips, JASS runtime toggle & -unlim wired"
     )
 
 
@@ -371,14 +494,16 @@ def verify_all(
     build_dir: Path | None = None,
     base_map: Path | None = None,
     skip_mcp: bool = False,
+    paths: ProjectPaths | None = None,
 ) -> dict[str, str]:
+    p = paths or PATHS
     ver = (
         version
         if isinstance(version, SemVer)
-        else (SemVer.parse(version) if version else read_version(PATHS.version_file))
+        else (SemVer.parse(version) if version else read_version(p.version_file))
     )
-    bdir = Path(build_dir) if build_dir else PATHS.build_dir
-    orig_map = Path(base_map) if base_map else ORIG_MAP
+    bdir = Path(build_dir) if build_dir else p.build_dir
+    orig_map = Path(base_map) if base_map else p.base_map
     keys = variant_keys or tuple(VARIANTS.keys())
 
     orig_sha_before = file_sha256(orig_map)
@@ -386,13 +511,13 @@ def verify_all(
         f"Base map SHA-256 mismatch: {orig_sha_before} != {BASE_MAP_SHA256}"
     )
 
-    simulate_economy()
+    simulate_economy(arch_json=p.arch_json)
     verified_hashes: dict[str, str] = {}
     for key in keys:
         v = VARIANTS[key]
         map_path = bdir / v.filename(ver)
         assert map_path.is_file(), f"Missing built map: {map_path}"
-        check_pjass_on_extracted_script(map_path)
+        check_pjass_on_extracted_script(map_path, jass_dir=p.jass_dir)
         check_mpq_parity(v, map_path, ver, orig_map=orig_map)
         if not skip_mcp:
             check_godmephisto_mcp(v, map_path, ver)
@@ -400,6 +525,7 @@ def verify_all(
         check_custom_art(map_path, orig_map=orig_map)
         check_version_stamps(v, map_path, ver)
         check_runtime_unlimited(map_path, ver, orig_map=orig_map)
+        check_mode_select_walkability(map_path)
         verified_hashes[key] = file_sha256(map_path)
 
     orig_sha_after = file_sha256(orig_map)
@@ -409,20 +535,21 @@ def verify_all(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Read-only verification for unified Holy War map.")
-    ap.add_argument("--variant", choices=("bots", "all"), default="all")
+    ap = argparse.ArgumentParser(description="Read-only verification for unified Holy Wars map.")
+    ap.add_argument("--variant", choices=VARIANT_CHOICES, default="all")
     ap.add_argument("--version", default=None, help="Override SemVer (default: VERSION file)")
     ap.add_argument("--build-dir", type=Path, default=None, help="Override build directory")
     ap.add_argument("--base-map", type=Path, default=None, help="Override base map path")
     ap.add_argument("--skip-mcp", action="store_true", help="Skip wc3-map-tools MCP check")
     args = ap.parse_args()
-    keys = tuple(VARIANTS.keys()) if args.variant == "all" else (args.variant,)
+    keys = resolve_variant_keys(args.variant)
     verify_all(
         keys,
         version=args.version,
         build_dir=args.build_dir,
         base_map=args.base_map,
         skip_mcp=args.skip_mcp,
+        paths=PATHS,
     )
 
 

@@ -1,4 +1,4 @@
-"""Automated live runtime test for Normal + Runtime Unlimited modes in unified HolyWarAnniversaryFinal_Bots map (WC3 1.31.1)."""
+"""Automated live runtime test for Normal + Runtime Unlimited modes in unified Holy Wars map (WC3 1.31.1)."""
 from __future__ import annotations
 
 import ctypes
@@ -14,8 +14,11 @@ from project_config import find_built_map, load_paths
 
 _PATHS = load_paths()
 ROOT = _PATHS.root
-BUILD_MAP = find_built_map("bots", paths=_PATHS)
 TEST_MAP = _PATHS.build_dir / "_live_unlimited_test.w3x"
+
+
+def get_build_map() -> Path:
+    return find_built_map("bots", paths=_PATHS)
 JASS_DIR = _PATHS.jass_dir
 WC3_EXE = _PATHS.wc3_exe
 WC3_DIR = WC3_EXE.parents[1]
@@ -24,7 +27,7 @@ RESULT_FILE = CMD_DATA / "unlimited_result.txt"
 
 
 def build_probe_map() -> None:
-    arch = ma.MPQArchive.open(BUILD_MAP)
+    arch = ma.MPQArchive.open(get_build_map())
     names = [n for n in arch.listfile() if n not in ("(listfile)", "(attributes)")]
     files = {n: arch.read(n) for n in names}
 
@@ -111,11 +114,40 @@ local unit builderNorm=null
 local boolean normOk=false
 local boolean normBsOk=false
 local boolean circleExisted=false
+local boolean heroExisted=false
+local boolean moveOk=false
+local boolean circleOn=false
+local boolean castOk=false
+local boolean castOff=false
+
+set circleExisted=(udg_hwUnlimCircle!=null)
+set heroExisted=(udg_hwUnlimHero!=null)
+if heroExisted and not udg_hwUnlimitedMode then
+set moveOk=IssuePointOrder(udg_hwUnlimHero,"move",-2752.0,3456.0)
+set t=0
+loop
+exitwhen udg_hwUnlimitedMode or t>=25
+call TriggerSleepAction(0.15)
+set t=t+1
+endloop
+set circleOn=udg_hwUnlimitedMode
+endif
+
+set castOk=IssueImmediateOrder(gg_unit_hrdh_0385,"webon")
+set t=0
+loop
+exitwhen (not udg_hwUnlimitedMode) or t>=15
+call TriggerSleepAction(0.15)
+set t=t+1
+endloop
+set castOff=(not udg_hwUnlimitedMode)
+
+set out[n]="ui circle=" + HWUnlimProbe_B2S(circleExisted) + " hero=" + HWUnlimProbe_B2S(heroExisted) + " move_ok=" + HWUnlimProbe_B2S(moveOk) + " circle_on=" + HWUnlimProbe_B2S(circleOn) + " cast_ok=" + HWUnlimProbe_B2S(castOk) + " cast_off=" + HWUnlimProbe_B2S(castOff)
+set n=n+1
 
 set udg_MSMain=1
 set udg_MSSpeed=1
 set udg_MSPick=1
-set circleExisted=(udg_hwUnlimCircle!=null)
 call TriggerExecute(gg_trg_ModeConfirm)
 call TriggerSleepAction(0.6)
 
@@ -299,6 +331,16 @@ def verify_lines(lines: list[str]) -> None:
     for l in lines:
         parts = l.split()
         by_tag[parts[0]] = dict(tok.split("=") for tok in parts[1:] if "=" in tok)
+
+    ui = by_tag["ui"]
+    assert ui == {
+        "circle": "1",
+        "hero": "1",
+        "move_ok": "1",
+        "circle_on": "1",
+        "cast_ok": "1",
+        "cast_off": "1",
+    }, ui
 
     norm = by_tag["norm"]
     assert norm == {

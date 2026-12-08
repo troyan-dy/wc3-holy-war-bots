@@ -1,4 +1,4 @@
-"""Build unified HolyWarAnniversaryFinal_Bots.w3x from a read-only original .w3x + data/bot_archetypes.json."""
+"""Build unified HolyWars.w3x from a read-only original .w3x + data/bot_archetypes.json."""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +17,8 @@ import mpq_archive as ma
 from project_config import (
     BASE_MAP_SHA256,
     VARIANTS,
+    VARIANT_CHOICES,
+    ProjectPaths,
     SemVer,
     atomic_write_bytes,
     atomic_write_text,
@@ -25,6 +27,7 @@ from project_config import (
     import_wc3mcp_modules,
     load_paths,
     read_version,
+    resolve_variant_keys,
 )
 
 PATHS = load_paths()
@@ -35,7 +38,6 @@ ART_DIR = PATHS.art_dir
 LOADING_PNG = PATHS.loading_png
 PREVIEW_PNG = PATHS.preview_png
 NEW_TITLE = VARIANTS["bots"].base_title
-BUILD_MAP = PATHS.build_dir / VARIANTS["bots"].legacy_filename
 
 
 def _import_wc3_blp():
@@ -96,7 +98,9 @@ def build_jass_globals(version: str | None = None) -> str:
         "boolean udg_hwUnlimitedApplied=false",
         "boolean udg_hwModeConfirmed=false",
         "unit udg_hwUnlimCircle=null",
+        "unit udg_hwUnlimHero=null",
         "texttag udg_hwUnlimTag=null",
+        "fogmodifier array udg_hwModeFog",
     ])
 
 
@@ -679,6 +683,7 @@ if GetPlayerTechCount(p,'h99U',true)==0 then
 set u=CreateUnit(p,'h99U',sx,sy,bj_UNIT_FACING)
 set u=null
 endif
+// Defensive fallback if h99U creation ever fails
 if GetPlayerTechCount(p,'h00Z',true)==0 then
 set u=CreateUnit(p,'h00Z',sx,sy,bj_UNIT_FACING)
 set u=null
@@ -686,6 +691,23 @@ endif
 call ForceRemovePlayerSimple(p,udg_pg250value)
 call SetPlayerTechResearched(p,'R006',1)
 call SetPlayerTechResearched(p,'R010',1)
+endfunction
+
+function HWUnlim_GetHost takes nothing returns player
+local integer i=0
+local player p=null
+local player host=null
+loop
+exitwhen i>5
+set p=Player(i)
+if GetPlayerController(p)==MAP_CONTROL_USER and GetPlayerSlotState(p)==PLAYER_SLOT_STATE_PLAYING then
+set host=p
+exitwhen true
+endif
+set i=i+1
+endloop
+set p=null
+return host
 endfunction
 
 function HWUnlim_Activate takes nothing returns nothing
@@ -717,7 +739,11 @@ endfunction
 
 function HWUnlim_OnChat takes nothing returns nothing
 local string s=StringCase(GetEventPlayerChatString(),false)
+local player host=HWUnlim_GetHost()
 if s!="-unlim" and s!="-unlimited" then
+return
+endif
+if host!=null and GetTriggerPlayer()!=host then
 return
 endif
 if not udg_hwModeConfirmed then
@@ -733,27 +759,30 @@ function HWUnlim_InitModeUI takes nothing returns nothing
 local trigger trCircle=CreateTrigger()
 local trigger trCast=CreateTrigger()
 local trigger trChat=CreateTrigger()
-local player host=Player(0)
+local player host=HWUnlim_GetHost()
+local rect rMode=Rect(-4608.0,2688.0,-2560.0,3712.0)
 local integer i=0
-if GetPlayerController(host)!=MAP_CONTROL_USER or GetPlayerSlotState(host)!=PLAYER_SLOT_STATE_PLAYING then
-loop
-exitwhen i>5
-if GetPlayerController(Player(i))==MAP_CONTROL_USER and GetPlayerSlotState(Player(i))==PLAYER_SLOT_STATE_PLAYING then
-set host=Player(i)
-exitwhen true
-endif
-set i=i+1
-endloop
-endif
 set udg_hwUnlimCircle=CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE),'ncp3',-2752.0,3456.0,270.0)
+if host!=null then
+set udg_hwUnlimHero=CreateUnit(host,'hrdh',-2752.0,3200.0,90.0)
+endif
 call CreateTextTagLocBJ("",OffsetLocation(GetUnitLoc(udg_hwUnlimCircle),-256.0,128.0),0,10.00,100,100,100,0)
 set udg_hwUnlimTag=GetLastCreatedTextTag()
 call HWUnlim_UpdateModeUI()
+loop
+exitwhen i>5
+if GetPlayerController(Player(i))==MAP_CONTROL_USER and GetPlayerSlotState(Player(i))==PLAYER_SLOT_STATE_PLAYING then
+set udg_hwModeFog[i]=CreateFogModifierRectBJ(true,Player(i),FOG_OF_WAR_VISIBLE,rMode)
+endif
+call TriggerRegisterPlayerChatEvent(trChat,Player(i),"-unlim",false)
+set i=i+1
+endloop
+call RemoveRect(rMode)
+set rMode=null
 call TriggerRegisterUnitInRangeSimple(trCircle,100.00,udg_hwUnlimCircle)
 call TriggerAddAction(trCircle,function HWUnlim_OnCircleEnter)
 call TriggerRegisterAnyUnitEventBJ(trCast,EVENT_PLAYER_UNIT_SPELL_EFFECT)
 call TriggerAddAction(trCast,function HWUnlim_OnAbilityCast)
-call TriggerRegisterPlayerChatEvent(trChat,host,"-unlim",false)
 call TriggerAddAction(trChat,function HWUnlim_OnChat)
 call DisplayTimedTextToForce(GetPlayersAll(),15.00,"|cff00ff00HINT|r - Press |cffffcc00U|r, enter Unlimited circle, or type |cffffcc00-unlim|r to enable Unlimited Mode.")
 set trCircle=null
@@ -763,45 +792,62 @@ set host=null
 endfunction
 
 function HWUnlim_OnModeConfirm takes nothing returns nothing
+local integer i=0
 set udg_hwModeConfirmed=true
+set udg_hwUnlimHero=null
 if udg_hwUnlimTag!=null then
 call DestroyTextTagBJ(udg_hwUnlimTag)
 set udg_hwUnlimTag=null
 endif
+loop
+exitwhen i>5
+if udg_hwModeFog[i]!=null then
+call DestroyFogModifier(udg_hwModeFog[i])
+set udg_hwModeFog[i]=null
+endif
+set i=i+1
+endloop
 if udg_hwUnlimitedMode then
 call HWUnlim_Activate()
 endif
 endfunction
 
 function HWBot_HandleModeSelect takes nothing returns nothing
-local integer i=1
-local player human=null
-local player p=null
-call HWUnlim_InitModeUI()
-if not HWBot_IsBot(Player(0)) then
-return
-endif
-loop
-exitwhen i>6
-set p=ConvertedPlayer(i)
-if GetPlayerController(p)==MAP_CONTROL_USER and GetPlayerSlotState(p)==PLAYER_SLOT_STATE_PLAYING then
-set human=p
-exitwhen true
-endif
-set i=i+1
-endloop
+local player human=HWUnlim_GetHost()
+local group g=null
+local unit u=null
 if human!=null then
-call SetUnitOwner(gg_unit_hrdh_0385,human,true)
+if human!=Player(0) then
+set g=CreateGroup()
+call GroupEnumUnitsOfPlayer(g,Player(0),null)
+loop
+set u=FirstOfGroup(g)
+exitwhen u==null
+call GroupRemoveUnit(g,u)
+if GetUnitTypeId(u)=='hrdh' then
+call SetUnitOwner(u,human,true)
+endif
+endloop
+call DestroyGroup(g)
+set g=null
+endif
+if gg_unit_hrdh_0385==null or GetUnitTypeId(gg_unit_hrdh_0385)==0 then
+set gg_unit_hrdh_0385=CreateUnit(human,'hrdh',-4090.4,3468.2,337.565)
+call CreateUnit(human,'hrdh',-3581.1,3192.5,100.836)
+call CreateUnit(human,'hrdh',-3064.2,3471.6,12.942)
+endif
 call SelectUnitForPlayerSingle(gg_unit_hrdh_0385,human)
+call HWUnlim_InitModeUI()
 else
+call HWUnlim_InitModeUI()
 set udg_MSMain=1
 set udg_MSSpeed=2
 set udg_MSPick=1
 set udg_hwAutoConfirmTimer=CreateTimer()
 call TimerStart(udg_hwAutoConfirmTimer,1.00,false,function HWBot_AutoConfirmExpire)
 endif
+set u=null
 set human=null
-set p=null
 endfunction
 
 function HWTourn_AddTempPlayer takes nothing returns nothing
@@ -1069,7 +1115,13 @@ def patch_war3map_j(j_text: str, archetypes: list[dict], version: str | None = N
     )
     j_text, n = re.subn(
         pat_suu,
-        lambda m: m.group(1) + "if not udg_hwUnlimitedMode then\n" + m.group(2) + "endif\n" + m.group(3),
+        lambda m: (
+            m.group(1)
+            + "if not (udg_hwModeConfirmed and udg_hwUnlimitedMode) then\n"
+            + m.group(2)
+            + "endif\n"
+            + m.group(3)
+        ),
         j_text,
         count=1,
         flags=re.S,
@@ -1305,6 +1357,14 @@ def patch_wts_title(
         flags=re.S,
     )
     assert n_desc == 1, "Failed to update STRING 5327 in war3map.wts"
+
+    limit_pat = (
+        r"((?:\|n)+[ \t]*(?:\|c[0-9a-fA-F]{8})*YOU CAN[ \t]+HA"
+        r"(?:\|c[0-9a-fA-F]{8})*VE[ \t]+(?:ONLY[ \t]+)?(?:ONE|FOUR|\d+)[ \t]+"
+        r"(?:\|c[0-9a-fA-F]{8})*UNITS?[ \t]+AT[ \t]+TIME\.?)([ \t]*(?:\|r)?[ \t]*)"
+    )
+    out, n_annotated = re.subn(limit_pat, r"\1 (Normal Mode)\2", out, flags=re.I)
+    assert n_annotated == 27, f"Expected 27 unit-limit tooltip footers, annotated {n_annotated}"
     return out
 
 
@@ -1315,15 +1375,17 @@ def build(
     out_dir: Path | None = None,
     base_map: Path | None = None,
     verify_base_hash: bool = True,
+    paths: ProjectPaths | None = None,
 ) -> Path:
+    p = paths or PATHS
     v = VARIANTS[variant_key]
     ver = (
         version
         if isinstance(version, SemVer)
-        else (SemVer.parse(version) if version else read_version(PATHS.version_file))
+        else (SemVer.parse(version) if version else read_version(p.version_file))
     )
     ver_str = str(ver)
-    orig_map = Path(base_map) if base_map else ORIG_MAP
+    orig_map = Path(base_map) if base_map else p.base_map
     if not orig_map.is_file():
         raise FileNotFoundError(f"Base map not found: {orig_map}")
     if verify_base_hash:
@@ -1333,11 +1395,11 @@ def build(
                 f"Base map SHA-256 mismatch for {orig_map}: got {actual_sha}, expected {BASE_MAP_SHA256}"
             )
 
-    target_dir = Path(out_dir) if out_dir else PATHS.build_dir
+    target_dir = Path(out_dir) if out_dir else p.build_dir
     out_map = target_dir / v.filename(ver_str)
     title = v.title(ver_str)
 
-    data = json.loads(ARCH_JSON.read_text(encoding="utf-8"))
+    data = json.loads(p.arch_json.read_text(encoding="utf-8"))
     archetypes = data["archetypes"]
     arch = ma.MPQArchive.open(orig_map)
     names = [n for n in arch.listfile() if n not in ("(listfile)", "(attributes)")]
@@ -1362,10 +1424,10 @@ def build(
 
     assert "fullscreen.blp" in files, "Missing fullscreen.blp in original archive"
     assert "war3mappreview.tga" in files, "Missing war3mappreview.tga in original archive"
-    assert LOADING_PNG.is_file(), f"Missing {LOADING_PNG}"
-    assert PREVIEW_PNG.is_file(), f"Missing {PREVIEW_PNG}"
-    loading_blp = build_loading_blp(LOADING_PNG)
-    preview_tga = build_preview_tga(PREVIEW_PNG)
+    assert p.loading_png.is_file(), f"Missing {p.loading_png}"
+    assert p.preview_png.is_file(), f"Missing {p.preview_png}"
+    loading_blp = build_loading_blp(p.loading_png)
+    preview_tga = build_preview_tga(p.preview_png)
     files["fullscreen.blp"] = loading_blp
     files["war3mappreview.tga"] = preview_tga
 
@@ -1413,8 +1475,8 @@ def write_build_manifest(
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Build unified Holy War Bots map.")
-    ap.add_argument("--variant", choices=("bots", "all"), default="all")
+    ap = argparse.ArgumentParser(description="Build unified Holy Wars map.")
+    ap.add_argument("--variant", choices=VARIANT_CHOICES, default="all")
     ap.add_argument("--version", default=None, help="Override SemVer (default: VERSION file)")
     ap.add_argument("--out-dir", type=Path, default=None, help="Override build output directory")
     ap.add_argument("--base-map", type=Path, default=None, help="Override base HolyWarAnniversaryFinal.w3x")
@@ -1424,7 +1486,7 @@ if __name__ == "__main__":
     ver = SemVer.parse(args.version) if args.version else read_version(PATHS.version_file)
     out_dir = args.out_dir or PATHS.build_dir
     base_map = args.base_map or ORIG_MAP
-    keys = tuple(VARIANTS.keys()) if args.variant == "all" else (args.variant,)
+    keys = resolve_variant_keys(args.variant)
     built: dict[str, Path] = {}
     for k in keys:
         built[k] = build(
@@ -1433,6 +1495,7 @@ if __name__ == "__main__":
             out_dir=out_dir,
             base_map=base_map,
             verify_base_hash=not args.allow_unverified_base,
+            paths=PATHS,
         )
     mpath = write_build_manifest(out_dir, ver, built, base_map, ROOT)
     print(f"Wrote build manifest: {mpath}")

@@ -1,4 +1,4 @@
-"""Automated live runtime test + real screenshots of HolyWarAnniversaryFinal_Bots.w3x in WC3 1.31.1."""
+"""Automated live runtime test + real screenshots of HolyWars_v*.w3x in WC3 1.31.1."""
 from __future__ import annotations
 
 import ctypes
@@ -19,8 +19,11 @@ from project_config import find_built_map, load_paths
 
 _PATHS = load_paths()
 ROOT = _PATHS.root
-BUILD_MAP = find_built_map("bots", paths=_PATHS)
 TEST_MAP = _PATHS.build_dir / "_live_bot_test.w3x"
+
+
+def get_build_map() -> Path:
+    return find_built_map("bots", paths=_PATHS)
 JASS_DIR = _PATHS.jass_dir
 WC3_EXE = _PATHS.wc3_exe
 WC3_DIR = WC3_EXE.parents[1]
@@ -94,7 +97,7 @@ def capture_wc3_window(out_png: Path) -> str:
 
 
 def build_probe_map() -> None:
-    arch = ma.MPQArchive.open(BUILD_MAP)
+    arch = ma.MPQArchive.open(get_build_map())
     names = [n for n in arch.listfile() if n not in ("(listfile)", "(attributes)")]
     files = {n: arch.read(n) for n in names}
 

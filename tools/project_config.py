@@ -98,7 +98,6 @@ class MapVariant:
     filename_stem: str
     base_title: str
     script_dump: str
-    unlimited_units: bool
 
     def filename(self, version: SemVer | str) -> str:
         return f"{self.filename_stem}_v{version}.w3x"
@@ -110,10 +109,6 @@ class MapVariant:
     def legacy_filename(self) -> str:
         return f"{self.filename_stem}.w3x"
 
-    @property
-    def version_glob(self) -> str:
-        return f"{self.filename_stem}_v*.w3x"
-
 
 VARIANTS: dict[str, MapVariant] = {
     "bots": MapVariant(
@@ -121,14 +116,50 @@ VARIANTS: dict[str, MapVariant] = {
         filename_stem="HolyWars",
         base_title="Holy Wars",
         script_dump="war3map_patched.j",
-        unlimited_units=False,
     ),
 }
 
-OBSOLETE_MAP_GLOBS: tuple[str, ...] = (
-    "HolyWar_Unlimited*.w3x",
-    "HolyWarAnniversaryFinal_Bots*.w3x",
+VARIANT_CHOICES: tuple[str, ...] = ("bots", "unlimited", "all")
+
+LEGACY_VERSION_STEMS: tuple[str, ...] = (
+    "HolyWarAnniversaryFinal_Bots",
+    "HolyWar_Unlimited",
 )
+
+LEGACY_EXACT_FILENAMES: tuple[str, ...] = (
+    "HolyWarAnniversaryFinal_Bots.w3x",
+    "HolyWar_Unlimited.w3x",
+)
+
+_SEMVER_SUFFIX = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+
+
+def resolve_variant_keys(variant_arg: str) -> tuple[str, ...]:
+    """Resolve CLI --variant selector, keeping 'unlimited' as a deprecated alias."""
+    if variant_arg == "all":
+        return tuple(VARIANTS.keys())
+    if variant_arg == "unlimited":
+        print(
+            "Warning: '--variant unlimited' is deprecated; Holy Wars unified both editions into '--variant bots'.",
+            file=sys.stderr,
+        )
+        return ("bots",)
+    if variant_arg not in VARIANTS:
+        raise ValueError(f"Unknown variant: {variant_arg!r}")
+    return (variant_arg,)
+
+
+def is_prunable_map_name(filename: str, variant_keys: tuple[str, ...] | list[str]) -> bool:
+    """Match only exact versioned/legacy filenames safe to prune during deploy."""
+    stems = [VARIANTS[k].filename_stem for k in variant_keys] + list(LEGACY_VERSION_STEMS)
+    exact_names = {os.path.normcase(VARIANTS[k].legacy_filename) for k in variant_keys} | {
+        os.path.normcase(name) for name in LEGACY_EXACT_FILENAMES
+    }
+    if os.path.normcase(filename) in exact_names:
+        return True
+    stem_alt = "|".join(re.escape(s) for s in stems)
+    pat = re.compile(rf"^(?:{stem_alt})_v{_SEMVER_SUFFIX}\.w3x$", re.IGNORECASE)
+    return bool(pat.match(filename))
 
 
 @dataclass(frozen=True)
