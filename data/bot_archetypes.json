@@ -1,0 +1,1613 @@
+{
+  "source_map": "C:\\Users\\Дмитрий\\Documents\\Warcraft III\\Maps\\Download\\HolyWarAnniversaryFinal.w3x",
+  "archetypes": [
+    {
+      "index": 1,
+      "name": "HumanAntiMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTheCaptain.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "h002",
+          "tier": 1,
+          "cost": 45,
+          "upoi": 45,
+          "front": false
+        },
+        {
+          "id": "e000",
+          "tier": 1,
+          "cost": 95,
+          "upoi": 95,
+          "front": false
+        },
+        {
+          "id": "h00U",
+          "tier": 1,
+          "cost": 110,
+          "upoi": 110,
+          "front": false
+        },
+        {
+          "id": "h00B",
+          "tier": 2,
+          "cost": 215,
+          "upoi": 215,
+          "front": true
+        },
+        {
+          "id": "h01S",
+          "tier": 2,
+          "cost": 320,
+          "upoi": 320,
+          "front": true
+        },
+        {
+          "id": "h01R",
+          "tier": 3,
+          "cost": 150,
+          "upoi": 150,
+          "front": true
+        },
+        {
+          "id": "h00G",
+          "tier": 3,
+          "cost": 460,
+          "upoi": 460,
+          "front": true
+        },
+        {
+          "id": "h01E",
+          "tier": 3,
+          "cost": 620,
+          "upoi": 620,
+          "front": true
+        },
+        {
+          "id": "h01N",
+          "tier": 3,
+          "cost": 625,
+          "upoi": 625,
+          "front": true
+        },
+        {
+          "id": "h01Q",
+          "tier": 4,
+          "cost": 1210,
+          "upoi": 1210,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "HumanStandart",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFootman.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "h001",
+          "tier": 1,
+          "cost": 15,
+          "upoi": 15,
+          "front": true
+        },
+        {
+          "id": "h002",
+          "tier": 1,
+          "cost": 45,
+          "upoi": 45,
+          "front": false
+        },
+        {
+          "id": "h004",
+          "tier": 1,
+          "cost": 70,
+          "upoi": 70,
+          "front": true
+        },
+        {
+          "id": "e000",
+          "tier": 1,
+          "cost": 95,
+          "upoi": 95,
+          "front": false
+        },
+        {
+          "id": "h00U",
+          "tier": 2,
+          "cost": 110,
+          "upoi": 110,
+          "front": false
+        },
+        {
+          "id": "h01S",
+          "tier": 2,
+          "cost": 320,
+          "upoi": 320,
+          "front": true
+        },
+        {
+          "id": "h00G",
+          "tier": 2,
+          "cost": 460,
+          "upoi": 460,
+          "front": true
+        },
+        {
+          "id": "h01E",
+          "tier": 2,
+          "cost": 620,
+          "upoi": 620,
+          "front": true
+        },
+        {
+          "id": "h01R",
+          "tier": 3,
+          "cost": 150,
+          "upoi": 150,
+          "front": true
+        },
+        {
+          "id": "h00E",
+          "tier": 3,
+          "cost": 195,
+          "upoi": 195,
+          "front": false
+        },
+        {
+          "id": "h01N",
+          "tier": 3,
+          "cost": 625,
+          "upoi": 625,
+          "front": true
+        },
+        {
+          "id": "h011",
+          "tier": 3,
+          "cost": 980,
+          "upoi": 980,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "DwarfMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDwarvenWarrior.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "h00W",
+          "tier": 1,
+          "cost": 50,
+          "upoi": 50,
+          "front": false
+        },
+        {
+          "id": "h017",
+          "tier": 1,
+          "cost": 85,
+          "upoi": 85,
+          "front": true
+        },
+        {
+          "id": "h01W",
+          "tier": 2,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "h00A",
+          "tier": 2,
+          "cost": 255,
+          "upoi": 255,
+          "front": true
+        },
+        {
+          "id": "h00H",
+          "tier": 2,
+          "cost": 310,
+          "upoi": 310,
+          "front": true
+        },
+        {
+          "id": "o01H",
+          "tier": 3,
+          "cost": 330,
+          "upoi": 330,
+          "front": false
+        },
+        {
+          "id": "h010",
+          "tier": 3,
+          "cost": 960,
+          "upoi": 960,
+          "front": true
+        },
+        {
+          "id": "h01V",
+          "tier": 4,
+          "cost": 290,
+          "upoi": 290,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "DwarfRange",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNRifleman.blp",
+      "techs": [
+        "Rhar",
+        "R003",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "h00V",
+          "tier": 1,
+          "cost": 20,
+          "upoi": 20,
+          "front": true
+        },
+        {
+          "id": "h00X",
+          "tier": 1,
+          "cost": 30,
+          "upoi": 30,
+          "front": false
+        },
+        {
+          "id": "h00W",
+          "tier": 1,
+          "cost": 50,
+          "upoi": 50,
+          "front": false
+        },
+        {
+          "id": "h019",
+          "tier": 1,
+          "cost": 75,
+          "upoi": 75,
+          "front": false
+        },
+        {
+          "id": "h017",
+          "tier": 1,
+          "cost": 85,
+          "upoi": 85,
+          "front": true
+        },
+        {
+          "id": "h00A",
+          "tier": 2,
+          "cost": 255,
+          "upoi": 255,
+          "front": true
+        },
+        {
+          "id": "h00H",
+          "tier": 2,
+          "cost": 310,
+          "upoi": 310,
+          "front": true
+        },
+        {
+          "id": "h018",
+          "tier": 3,
+          "cost": 120,
+          "upoi": 120,
+          "front": false
+        },
+        {
+          "id": "h01W",
+          "tier": 3,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "name": "SkeletonMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSkeletonMage.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "u00F",
+          "tier": 1,
+          "cost": 105,
+          "upoi": 105,
+          "front": false
+        },
+        {
+          "id": "u002",
+          "tier": 1,
+          "cost": 150,
+          "upoi": 150,
+          "front": true
+        },
+        {
+          "id": "u00Q",
+          "tier": 2,
+          "cost": 305,
+          "upoi": 305,
+          "front": false
+        },
+        {
+          "id": "u00I",
+          "tier": 2,
+          "cost": 310,
+          "upoi": 310,
+          "front": true
+        },
+        {
+          "id": "u00P",
+          "tier": 2,
+          "cost": 310,
+          "upoi": 310,
+          "front": false
+        },
+        {
+          "id": "u007",
+          "tier": 3,
+          "cost": 400,
+          "upoi": 400,
+          "front": true
+        },
+        {
+          "id": "u00N",
+          "tier": 3,
+          "cost": 1200,
+          "upoi": 1200,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "name": "SkeletonMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSkeletonWarrior.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "u005",
+          "tier": 1,
+          "cost": 80,
+          "upoi": 80,
+          "front": false
+        },
+        {
+          "id": "u004",
+          "tier": 1,
+          "cost": 90,
+          "upoi": 90,
+          "front": true
+        },
+        {
+          "id": "u002",
+          "tier": 1,
+          "cost": 150,
+          "upoi": 150,
+          "front": true
+        },
+        {
+          "id": "n00I",
+          "tier": 1,
+          "cost": 210,
+          "upoi": 210,
+          "front": false
+        },
+        {
+          "id": "u00I",
+          "tier": 2,
+          "cost": 310,
+          "upoi": 310,
+          "front": true
+        },
+        {
+          "id": "u00G",
+          "tier": 3,
+          "cost": 444,
+          "upoi": 444,
+          "front": true
+        },
+        {
+          "id": "u00J",
+          "tier": 3,
+          "cost": 1110,
+          "upoi": 1110,
+          "front": true
+        },
+        {
+          "id": "u00N",
+          "tier": 3,
+          "cost": 1200,
+          "upoi": 1200,
+          "front": true
+        },
+        {
+          "id": "u007",
+          "tier": 4,
+          "cost": 400,
+          "upoi": 400,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "name": "NerubianAntiMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNCryptFiend.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "n00L",
+          "tier": 1,
+          "cost": 65,
+          "upoi": 65,
+          "front": false
+        },
+        {
+          "id": "u00C",
+          "tier": 1,
+          "cost": 105,
+          "upoi": 105,
+          "front": true
+        },
+        {
+          "id": "u00S",
+          "tier": 2,
+          "cost": 210,
+          "upoi": 210,
+          "front": true
+        },
+        {
+          "id": "u00R",
+          "tier": 2,
+          "cost": 250,
+          "upoi": 250,
+          "front": false
+        },
+        {
+          "id": "n00O",
+          "tier": 3,
+          "cost": 220,
+          "upoi": 220,
+          "front": false
+        },
+        {
+          "id": "n01P",
+          "tier": 3,
+          "cost": 520,
+          "upoi": 520,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "name": "NerubianMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNCarrionScarabs.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "u00A",
+          "tier": 1,
+          "cost": 51,
+          "upoi": 51,
+          "front": true
+        },
+        {
+          "id": "n00L",
+          "tier": 1,
+          "cost": 65,
+          "upoi": 65,
+          "front": false
+        },
+        {
+          "id": "u00D",
+          "tier": 1,
+          "cost": 90,
+          "upoi": 90,
+          "front": false
+        },
+        {
+          "id": "u00O",
+          "tier": 2,
+          "cost": 195,
+          "upoi": 195,
+          "front": true
+        },
+        {
+          "id": "u00L",
+          "tier": 2,
+          "cost": 260,
+          "upoi": 260,
+          "front": true
+        },
+        {
+          "id": "u00T",
+          "tier": 4,
+          "cost": 210,
+          "upoi": 210,
+          "front": true
+        },
+        {
+          "id": "u00R",
+          "tier": 4,
+          "cost": 250,
+          "upoi": 250,
+          "front": false
+        },
+        {
+          "id": "u00H",
+          "tier": 4,
+          "cost": 1200,
+          "upoi": 1200,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "name": "Naga",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNLizard.blp",
+      "techs": [
+        "Rhar",
+        "Rhra",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "o00S",
+          "tier": 1,
+          "cost": 50,
+          "upoi": 50,
+          "front": false
+        },
+        {
+          "id": "o00T",
+          "tier": 1,
+          "cost": 68,
+          "upoi": 68,
+          "front": true
+        },
+        {
+          "id": "o00N",
+          "tier": 1,
+          "cost": 70,
+          "upoi": 70,
+          "front": true
+        },
+        {
+          "id": "o00U",
+          "tier": 2,
+          "cost": 105,
+          "upoi": 105,
+          "front": true
+        },
+        {
+          "id": "h013",
+          "tier": 3,
+          "cost": 170,
+          "upoi": 170,
+          "front": true
+        },
+        {
+          "id": "h01A",
+          "tier": 3,
+          "cost": 400,
+          "upoi": 400,
+          "front": true
+        },
+        {
+          "id": "h014",
+          "tier": 3,
+          "cost": 430,
+          "upoi": 430,
+          "front": true
+        },
+        {
+          "id": "o019",
+          "tier": 4,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "h015",
+          "tier": 4,
+          "cost": 460,
+          "upoi": 460,
+          "front": true
+        },
+        {
+          "id": "h01D",
+          "tier": 4,
+          "cost": 600,
+          "upoi": 600,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "name": "Murloc",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMurlocMutant.blp",
+      "techs": [
+        "Rhar",
+        "Rhra",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "o00O",
+          "tier": 1,
+          "cost": 15,
+          "upoi": 15,
+          "front": true
+        },
+        {
+          "id": "o00P",
+          "tier": 1,
+          "cost": 32,
+          "upoi": 32,
+          "front": true
+        },
+        {
+          "id": "o01C",
+          "tier": 1,
+          "cost": 40,
+          "upoi": 40,
+          "front": false
+        },
+        {
+          "id": "o00S",
+          "tier": 1,
+          "cost": 50,
+          "upoi": 50,
+          "front": false
+        },
+        {
+          "id": "o00T",
+          "tier": 1,
+          "cost": 68,
+          "upoi": 68,
+          "front": true
+        },
+        {
+          "id": "o00U",
+          "tier": 2,
+          "cost": 105,
+          "upoi": 105,
+          "front": true
+        },
+        {
+          "id": "o015",
+          "tier": 3,
+          "cost": 130,
+          "upoi": 130,
+          "front": true
+        },
+        {
+          "id": "o01E",
+          "tier": 3,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "o01D",
+          "tier": 4,
+          "cost": 150,
+          "upoi": 150,
+          "front": false
+        },
+        {
+          "id": "o019",
+          "tier": 4,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "o016",
+          "tier": 4,
+          "cost": 250,
+          "upoi": 250,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "name": "DemonsAntiMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBlueDemoness.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "h00N",
+          "tier": 1,
+          "cost": 32,
+          "upoi": 32,
+          "front": true
+        },
+        {
+          "id": "h00L",
+          "tier": 1,
+          "cost": 45,
+          "upoi": 45,
+          "front": false
+        },
+        {
+          "id": "o00L",
+          "tier": 1,
+          "cost": 110,
+          "upoi": 110,
+          "front": true
+        },
+        {
+          "id": "h01J",
+          "tier": 2,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "h00J",
+          "tier": 2,
+          "cost": 560,
+          "upoi": 560,
+          "front": true
+        },
+        {
+          "id": "h00O",
+          "tier": 3,
+          "cost": 285,
+          "upoi": 285,
+          "front": true
+        },
+        {
+          "id": "o01B",
+          "tier": 3,
+          "cost": 380,
+          "upoi": 380,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "name": "DemonsMagicMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChaosWolfRider.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "h00F",
+          "tier": 1,
+          "cost": 75,
+          "upoi": 75,
+          "front": true
+        },
+        {
+          "id": "h01J",
+          "tier": 2,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "h00M",
+          "tier": 2,
+          "cost": 170,
+          "upoi": 170,
+          "front": true
+        },
+        {
+          "id": "h01T",
+          "tier": 3,
+          "cost": 160,
+          "upoi": 160,
+          "front": true
+        },
+        {
+          "id": "h01P",
+          "tier": 3,
+          "cost": 495,
+          "upoi": 495,
+          "front": true
+        },
+        {
+          "id": "h01K",
+          "tier": 3,
+          "cost": 500,
+          "upoi": 500,
+          "front": true
+        },
+        {
+          "id": "o00K",
+          "tier": 4,
+          "cost": 145,
+          "upoi": 145,
+          "front": false
+        },
+        {
+          "id": "h01Y",
+          "tier": 4,
+          "cost": 170,
+          "upoi": 170,
+          "front": false
+        },
+        {
+          "id": "h00K",
+          "tier": 4,
+          "cost": 1680,
+          "upoi": 1680,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "name": "DefendersMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNice Dragon 2.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "n017",
+          "tier": 1,
+          "cost": 91,
+          "upoi": 91,
+          "front": true
+        },
+        {
+          "id": "n01G",
+          "tier": 1,
+          "cost": 95,
+          "upoi": 95,
+          "front": false
+        },
+        {
+          "id": "n016",
+          "tier": 2,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "n01I",
+          "tier": 2,
+          "cost": 180,
+          "upoi": 180,
+          "front": false
+        },
+        {
+          "id": "n018",
+          "tier": 2,
+          "cost": 230,
+          "upoi": 230,
+          "front": true
+        },
+        {
+          "id": "n01M",
+          "tier": 4,
+          "cost": 900,
+          "upoi": 900,
+          "front": false
+        },
+        {
+          "id": "n01D",
+          "tier": 4,
+          "cost": 970,
+          "upoi": 970,
+          "front": false
+        },
+        {
+          "id": "n01K",
+          "tier": 4,
+          "cost": 1000,
+          "upoi": 1000,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "name": "DefendersMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNEnt.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "n01O",
+          "tier": 1,
+          "cost": 40,
+          "upoi": 40,
+          "front": true
+        },
+        {
+          "id": "e00F",
+          "tier": 1,
+          "cost": 90,
+          "upoi": 90,
+          "front": false
+        },
+        {
+          "id": "n01G",
+          "tier": 1,
+          "cost": 95,
+          "upoi": 95,
+          "front": false
+        },
+        {
+          "id": "n01F",
+          "tier": 2,
+          "cost": 120,
+          "upoi": 120,
+          "front": true
+        },
+        {
+          "id": "n018",
+          "tier": 2,
+          "cost": 230,
+          "upoi": 230,
+          "front": true
+        },
+        {
+          "id": "e00K",
+          "tier": 3,
+          "cost": 780,
+          "upoi": 780,
+          "front": false
+        },
+        {
+          "id": "n01M",
+          "tier": 3,
+          "cost": 900,
+          "upoi": 900,
+          "front": false
+        },
+        {
+          "id": "n01K",
+          "tier": 3,
+          "cost": 1000,
+          "upoi": 1000,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "name": "HighElfMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHighElvenArcher.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "e00C",
+          "tier": 1,
+          "cost": 60,
+          "upoi": 60,
+          "front": false
+        },
+        {
+          "id": "e00D",
+          "tier": 1,
+          "cost": 90,
+          "upoi": 90,
+          "front": false
+        },
+        {
+          "id": "e00Q",
+          "tier": 1,
+          "cost": 180,
+          "upoi": 180,
+          "front": false
+        },
+        {
+          "id": "n00U",
+          "tier": 2,
+          "cost": 180,
+          "upoi": 180,
+          "front": true
+        },
+        {
+          "id": "e00B",
+          "tier": 3,
+          "cost": 110,
+          "upoi": 110,
+          "front": false
+        },
+        {
+          "id": "e00M",
+          "tier": 3,
+          "cost": 190,
+          "upoi": 190,
+          "front": false
+        },
+        {
+          "id": "e00V",
+          "tier": 3,
+          "cost": 680,
+          "upoi": 680,
+          "front": false
+        },
+        {
+          "id": "e00E",
+          "tier": 4,
+          "cost": 420,
+          "upoi": 420,
+          "front": false
+        },
+        {
+          "id": "e00O",
+          "tier": 4,
+          "cost": 730,
+          "upoi": 730,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "name": "HighElfMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSpellBreaker.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "n00S",
+          "tier": 1,
+          "cost": 40,
+          "upoi": 40,
+          "front": true
+        },
+        {
+          "id": "e00C",
+          "tier": 1,
+          "cost": 60,
+          "upoi": 60,
+          "front": false
+        },
+        {
+          "id": "e00D",
+          "tier": 1,
+          "cost": 90,
+          "upoi": 90,
+          "front": false
+        },
+        {
+          "id": "n00T",
+          "tier": 2,
+          "cost": 150,
+          "upoi": 150,
+          "front": true
+        },
+        {
+          "id": "e00B",
+          "tier": 3,
+          "cost": 110,
+          "upoi": 110,
+          "front": false
+        },
+        {
+          "id": "e00M",
+          "tier": 3,
+          "cost": 190,
+          "upoi": 190,
+          "front": false
+        },
+        {
+          "id": "n02A",
+          "tier": 3,
+          "cost": 430,
+          "upoi": 430,
+          "front": true
+        },
+        {
+          "id": "n00U",
+          "tier": 4,
+          "cost": 180,
+          "upoi": 180,
+          "front": true
+        },
+        {
+          "id": "e00A",
+          "tier": 4,
+          "cost": 570,
+          "upoi": 570,
+          "front": true
+        },
+        {
+          "id": "h00Q",
+          "tier": 4,
+          "cost": 660,
+          "upoi": 660,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "name": "NightElfMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHuntressDefend.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "e002",
+          "tier": 1,
+          "cost": 55,
+          "upoi": 55,
+          "front": false
+        },
+        {
+          "id": "n00J",
+          "tier": 1,
+          "cost": 65,
+          "upoi": 65,
+          "front": true
+        },
+        {
+          "id": "e003",
+          "tier": 1,
+          "cost": 90,
+          "upoi": 90,
+          "front": false
+        },
+        {
+          "id": "e005",
+          "tier": 2,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "e009",
+          "tier": 2,
+          "cost": 420,
+          "upoi": 420,
+          "front": false
+        },
+        {
+          "id": "e00N",
+          "tier": 3,
+          "cost": 210,
+          "upoi": 210,
+          "front": false
+        },
+        {
+          "id": "e00H",
+          "tier": 3,
+          "cost": 250,
+          "upoi": 250,
+          "front": true
+        },
+        {
+          "id": "e00W",
+          "tier": 4,
+          "cost": 460,
+          "upoi": 460,
+          "front": true
+        },
+        {
+          "id": "e00J",
+          "tier": 4,
+          "cost": 630,
+          "upoi": 630,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "name": "NightElfRange",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHuntressDefend.blp",
+      "techs": [
+        "Rhar",
+        "R003",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "e002",
+          "tier": 1,
+          "cost": 55,
+          "upoi": 55,
+          "front": false
+        },
+        {
+          "id": "n00J",
+          "tier": 1,
+          "cost": 65,
+          "upoi": 65,
+          "front": true
+        },
+        {
+          "id": "e00H",
+          "tier": 2,
+          "cost": 250,
+          "upoi": 250,
+          "front": true
+        },
+        {
+          "id": "e00R",
+          "tier": 2,
+          "cost": 380,
+          "upoi": 380,
+          "front": false
+        },
+        {
+          "id": "e009",
+          "tier": 2,
+          "cost": 420,
+          "upoi": 420,
+          "front": false
+        },
+        {
+          "id": "e004",
+          "tier": 3,
+          "cost": 120,
+          "upoi": 120,
+          "front": false
+        },
+        {
+          "id": "e005",
+          "tier": 3,
+          "cost": 160,
+          "upoi": 160,
+          "front": false
+        },
+        {
+          "id": "e00S",
+          "tier": 3,
+          "cost": 355,
+          "upoi": 355,
+          "front": false
+        },
+        {
+          "id": "e00X",
+          "tier": 4,
+          "cost": 600,
+          "upoi": 600,
+          "front": false
+        },
+        {
+          "id": "e008",
+          "tier": 4,
+          "cost": 920,
+          "upoi": 920,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "name": "OrksMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHellScream.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "o001",
+          "tier": 1,
+          "cost": 27,
+          "upoi": 27,
+          "front": false
+        },
+        {
+          "id": "o004",
+          "tier": 1,
+          "cost": 89,
+          "upoi": 89,
+          "front": true
+        },
+        {
+          "id": "o005",
+          "tier": 1,
+          "cost": 97,
+          "upoi": 97,
+          "front": false
+        },
+        {
+          "id": "o008",
+          "tier": 3,
+          "cost": 120,
+          "upoi": 120,
+          "front": false
+        },
+        {
+          "id": "o007",
+          "tier": 3,
+          "cost": 130,
+          "upoi": 130,
+          "front": false
+        },
+        {
+          "id": "o00H",
+          "tier": 3,
+          "cost": 300,
+          "upoi": 300,
+          "front": true
+        },
+        {
+          "id": "o01F",
+          "tier": 3,
+          "cost": 460,
+          "upoi": 460,
+          "front": true
+        },
+        {
+          "id": "o006",
+          "tier": 4,
+          "cost": 130,
+          "upoi": 130,
+          "front": true
+        },
+        {
+          "id": "o00Y",
+          "tier": 4,
+          "cost": 500,
+          "upoi": 500,
+          "front": true
+        },
+        {
+          "id": "o01J",
+          "tier": 4,
+          "cost": 2249,
+          "upoi": 2249,
+          "front": true
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "name": "OrksStealthMagic",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhoulFrenzy.blp",
+      "techs": [
+        "Rhar",
+        "Rhpt",
+        "Rhme"
+      ],
+      "units": [
+        {
+          "id": "o00W",
+          "tier": 1,
+          "cost": 80,
+          "upoi": 80,
+          "front": false
+        },
+        {
+          "id": "o00I",
+          "tier": 2,
+          "cost": 200,
+          "upoi": 200,
+          "front": false
+        },
+        {
+          "id": "o008",
+          "tier": 3,
+          "cost": 120,
+          "upoi": 120,
+          "front": false
+        },
+        {
+          "id": "o006",
+          "tier": 3,
+          "cost": 130,
+          "upoi": 130,
+          "front": true
+        },
+        {
+          "id": "o007",
+          "tier": 3,
+          "cost": 130,
+          "upoi": 130,
+          "front": false
+        },
+        {
+          "id": "o00X",
+          "tier": 3,
+          "cost": 480,
+          "upoi": 480,
+          "front": false
+        },
+        {
+          "id": "o003",
+          "tier": 4,
+          "cost": 130,
+          "upoi": 130,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "name": "TrollsMelee",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeadHunterBerserker.blp",
+      "techs": [
+        "Rhar",
+        "Rhme",
+        "R002"
+      ],
+      "units": [
+        {
+          "id": "o00A",
+          "tier": 1,
+          "cost": 53,
+          "upoi": 53,
+          "front": false
+        },
+        {
+          "id": "o00C",
+          "tier": 1,
+          "cost": 65,
+          "upoi": 65,
+          "front": true
+        },
+        {
+          "id": "o00D",
+          "tier": 1,
+          "cost": 70,
+          "upoi": 70,
+          "front": false
+        },
+        {
+          "id": "o01A",
+          "tier": 2,
+          "cost": 150,
+          "upoi": 150,
+          "front": false
+        },
+        {
+          "id": "o00G",
+          "tier": 3,
+          "cost": 185,
+          "upoi": 185,
+          "front": true
+        },
+        {
+          "id": "o00F",
+          "tier": 3,
+          "cost": 280,
+          "upoi": 280,
+          "front": true
+        },
+        {
+          "id": "o00Z",
+          "tier": 3,
+          "cost": 440,
+          "upoi": 440,
+          "front": false
+        },
+        {
+          "id": "o00V",
+          "tier": 3,
+          "cost": 600,
+          "upoi": 600,
+          "front": false
+        },
+        {
+          "id": "o01G",
+          "tier": 4,
+          "cost": 170,
+          "upoi": 170,
+          "front": false
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "name": "TrollsRange",
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNIceTrollShaman.blp",
+      "techs": [
+        "Rhar",
+        "R003",
+        "Rhra"
+      ],
+      "units": [
+        {
+          "id": "o00C",
+          "tier": 1,
+          "cost": 65,
+          "upoi": 65,
+          "front": true
+        },
+        {
+          "id": "o01G",
+          "tier": 1,
+          "cost": 170,
+          "upoi": 170,
+          "front": false
+        },
+        {
+          "id": "o017",
+          "tier": 2,
+          "cost": 280,
+          "upoi": 280,
+          "front": true
+        },
+        {
+          "id": "o01I",
+          "tier": 2,
+          "cost": 360,
+          "upoi": 360,
+          "front": false
+        },
+        {
+          "id": "o01A",
+          "tier": 3,
+          "cost": 150,
+          "upoi": 150,
+          "front": false
+        },
+        {
+          "id": "o010",
+          "tier": 3,
+          "cost": 600,
+          "upoi": 600,
+          "front": false
+        }
+      ]
+    }
+  ]
+}
