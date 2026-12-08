@@ -1,6 +1,6 @@
 <div align="center">
 
-# Warcraft III: Holy War Bots & Unlimited
+# Warcraft III: Holy Wars
 
 [![Release](https://img.shields.io/github/v/release/troyan-dy/wc3-holy-war-bots?style=flat-square)](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/troyan-dy/wc3-holy-war-bots/test.yml?branch=main&label=tests&style=flat-square)](https://github.com/troyan-dy/wc3-holy-war-bots/actions/workflows/test.yml)
@@ -8,17 +8,17 @@
 ![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
-<img src="data/art/loading_screen.png" alt="Holy War Bots loading screen" width="760">
+<img src="data/art/loading_screen.png" alt="Holy Wars loading screen" width="760">
 
 </div>
 
-Automated build, verification, and release pipeline for custom Warcraft III `Holy War: Anniversary Edition Final` maps. The repository patches the unmodified original `.w3x` archive into a single unified map with 22-archetype AI bots, deterministic tournament scheduling, runtime Unlimited Mode, custom art, and SemVer releases.
+Automated build, verification, and release pipeline for the custom Warcraft III **Holy Wars** map. The repository patches the unmodified original `HolyWarAnniversaryFinal.w3x` archive into a single unified map with 22-archetype AI, deterministic tournament scheduling, runtime Unlimited Mode, custom art, and SemVer releases.
 
 ## Unified map & Unlimited Mode
 
 | In-game lobby title | Release filename | Unlimited Mode activation |
 | --- | --- | --- |
-| `Holy War: Anniversary Edition Final (Bots) v1.1.0` | `HolyWarAnniversaryFinal_Bots_v1.1.0.w3x` | Walk into the Unlimited Circle of Power, press `[U]` on the selector hero, or type `-unlim` / `-unlimited` |
+| `Holy Wars v1.1.0` | `HolyWars_v1.1.0.w3x` | Walk into the Unlimited Circle of Power, press `[U]` on the selector hero, or type `-unlim` / `-unlimited` |
 
 - **Normal mode by default.** Standard unit caps and tech requirements remain active unless Unlimited Mode is toggled on.
 - **Pre-game toggle.** During Mode Select, walk into the Unlimited Circle of Power, cast `[U] Unlimited Mode` (`A99U`) on the selector hero, or type `-unlim` / `-unlimited` in host chat.
@@ -26,7 +26,7 @@ Automated build, verification, and release pipeline for custom Warcraft III `Hol
 
 ## Key features
 
-- **Bot AI across 22 archetypes.** Computer players pick from 22 extracted race and build archetypes across Easy, Normal, and Insane difficulties.
+- **AI across 22 archetypes.** Computer players pick from 22 extracted race and build archetypes across Easy, Normal, and Insane difficulties.
 - **Deterministic tournament schedule.** Supports 2 to 6 players across Short (15 rounds), Medium (30 rounds), and Long (45 rounds) modes with `-em` adding 45 rounds and 1-cycle tie overtime.
 - **Runtime Unlimited without DarkGift regressions.** Wires `udep='h99U'` across 68 unit prerequisites in `war3map.w3u`, adds `[U] Unlimited Mode` (`A99U`) to `war3map.w3a`, leaves `war3map.w3q` untouched, and guards JASS unit caps with `udg_hwUnlimitedMode` while keeping `udg_UniqueUnits` intact for DarkGift.
 - **Custom loading screen and map preview.** Encodes a 512x512 BLP1 loading screen (`fullscreen.blp`) and a 256x256 TGA preview (`war3mappreview.tga`).
@@ -34,9 +34,9 @@ Automated build, verification, and release pipeline for custom Warcraft III `Hol
 
 ## Download and play
 
-1. Download `HolyWarAnniversaryFinal_Bots_v*.w3x` from the [latest GitHub release](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest).
+1. Download `HolyWars_v*.w3x` from the [latest GitHub release](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest).
 2. Copy the downloaded map into `Documents\Warcraft III\Maps\Download\`.
-3. Launch Warcraft III 1.31.1, open **Local Area Network** or **Single Player**, and select **Holy War: Anniversary Edition Final (Bots)**.
+3. Launch Warcraft III 1.31.1, open **Local Area Network** or **Single Player**, and select **Holy Wars**.
 4. Optionally enable Unlimited Mode in Mode Select (`[U]` or Circle of Power) or anytime in chat with `-unlim`.
 
 ## Build, verify, and release

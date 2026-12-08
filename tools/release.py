@@ -437,7 +437,7 @@ def plan_github_publish(
         ver.tag,
         *artifact_paths,
         "--title",
-        f"Holy War {ver.tag}",
+        f"Holy Wars {ver.tag}",
         "--notes-file",
         str(notes_path),
     ]

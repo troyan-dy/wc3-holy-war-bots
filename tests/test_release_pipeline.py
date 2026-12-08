@@ -50,8 +50,9 @@ class TestSemVerAndVariants(unittest.TestCase):
         for v in VARIANTS.values():
             fname = v.filename(ver)
             self.assertTrue(fname.endswith(f"_v{ver}.w3x"))
+            self.assertEqual(fname, f"HolyWars_v{ver}.w3x")
             self.assertLess(len(fname), 64)
-            self.assertTrue(v.title(ver).endswith(f"v{ver}"))
+            self.assertEqual(v.title(ver), f"Holy Wars v{ver}")
 
 
 class TestChangelogAndBump(unittest.TestCase):
@@ -106,8 +107,10 @@ class TestDeployAndPackage(unittest.TestCase):
             root = Path(tmp)
             paths = self._make_fake_repo(root, "1.0.0")
             wc3_dir = paths.wc3_maps_dir
-            (wc3_dir / VARIANTS["bots"].legacy_filename).write_bytes(b"legacy-bots")
-            (wc3_dir / VARIANTS["bots"].filename("0.9.0")).write_bytes(b"old-bots")
+            (wc3_dir / VARIANTS["bots"].legacy_filename).write_bytes(b"legacy-hw")
+            (wc3_dir / VARIANTS["bots"].filename("0.9.0")).write_bytes(b"old-hw")
+            (wc3_dir / "HolyWarAnniversaryFinal_Bots.w3x").write_bytes(b"legacy-bots")
+            (wc3_dir / "HolyWarAnniversaryFinal_Bots_v1.0.0.w3x").write_bytes(b"old-bots")
             (wc3_dir / "HolyWar_Unlimited.w3x").write_bytes(b"legacy-unlimited")
             (wc3_dir / "HolyWar_Unlimited_v1.0.0.w3x").write_bytes(b"old-unlimited")
             (wc3_dir / "SomeOtherMap.w3x").write_bytes(b"keep-me")
@@ -120,7 +123,7 @@ class TestDeployAndPackage(unittest.TestCase):
                 paths=paths,
             )
             self.assertEqual([a["status"] for a in dry["actions"]], ["would-deploy"])
-            self.assertEqual(len(dry["pruned"]), 4)
+            self.assertEqual(len(dry["pruned"]), 6)
             self.assertFalse((wc3_dir / VARIANTS["bots"].filename("1.0.0")).exists())
             self.assertFalse((paths.build_dir / "deploy-state.json").exists())
 
@@ -134,6 +137,8 @@ class TestDeployAndPackage(unittest.TestCase):
             self.assertTrue((wc3_dir / VARIANTS["bots"].filename("1.0.0")).is_file())
             self.assertTrue((wc3_dir / "_archive" / VARIANTS["bots"].legacy_filename).is_file())
             self.assertTrue((wc3_dir / "_archive" / VARIANTS["bots"].filename("0.9.0")).is_file())
+            self.assertTrue((wc3_dir / "_archive" / "HolyWarAnniversaryFinal_Bots.w3x").is_file())
+            self.assertTrue((wc3_dir / "_archive" / "HolyWarAnniversaryFinal_Bots_v1.0.0.w3x").is_file())
             self.assertTrue((wc3_dir / "_archive" / "HolyWar_Unlimited.w3x").is_file())
             self.assertTrue((wc3_dir / "_archive" / "HolyWar_Unlimited_v1.0.0.w3x").is_file())
             self.assertTrue((wc3_dir / BASE_MAP_FILENAME).is_file())

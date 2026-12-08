@@ -355,7 +355,7 @@ def check_version_stamps(v: MapVariant, map_path: Path, ver: SemVer) -> None:
     assert m_title and m_title.group(1) == expected_title, f"STRING 2334 mismatch: {m_title.group(1) if m_title else None!r}"
 
     m_desc = re.search(r"STRING\s+5327\s*\r?\n\{\r?\n(.*?)\r?\n\}", wts, flags=re.S)
-    expected_desc = f"|cffffcc00Bots Edition v{ver}|r"
+    expected_desc = f"|cffffcc00Holy Wars v{ver}|r"
     assert m_desc and m_desc.group(1).startswith(expected_desc), f"STRING 5327 version mismatch: {m_desc.group(1)[:60] if m_desc else None!r}"
 
     j = built.read("war3map.j").decode("utf-8", "replace")

@@ -1294,7 +1294,7 @@ def patch_wts_title(
 
     ver_tag = f" v{version}" if version else ""
     desc_prefix = (
-        f"|cffffcc00Bots Edition{ver_tag}|r (includes |cffffcc00Unlimited Mode|r via Mode Select [U] or |cffffcc00-unlim|r)|n|n"
+        f"|cffffcc00Holy Wars{ver_tag}|r (Unlimited Mode via Mode Select [U] or |cffffcc00-unlim|r)|n|n"
     )
     pat_desc = r"(STRING\s+5327\s*\r?\n\{\r?\n)(.*?)(\r?\n\})"
     out, n_desc = re.subn(

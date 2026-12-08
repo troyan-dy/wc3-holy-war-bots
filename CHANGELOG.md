@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.0] - 2026-12-09
 
 ### Changed
-- Merged the `HolyWar_Unlimited` fork into the single unified `HolyWarAnniversaryFinal_Bots` map.
-- `release.py deploy --prune-old` now automatically archives leftover `HolyWar_Unlimited*.w3x` maps into `_archive`.
+- Renamed the unified map title and filename to **Holy Wars** (`HolyWars_v1.1.0.w3x`, lobby title `Holy Wars v1.1.0`) and removed `Bots Edition` from the in-game map description (`STRING 5327`).
+- Merged the `HolyWar_Unlimited` fork into the single unified `Holy Wars` map.
+- `release.py deploy --prune-old` now automatically archives legacy `HolyWarAnniversaryFinal_Bots*.w3x` and `HolyWar_Unlimited*.w3x` files into `_archive`.
 
 ### Added
 - Runtime **Unlimited Mode** toggle during Mode Select via the Unlimited Circle of Power or `[U]` (`A99U`) ability on the selector hero.

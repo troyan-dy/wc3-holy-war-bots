@@ -118,14 +118,17 @@ class MapVariant:
 VARIANTS: dict[str, MapVariant] = {
     "bots": MapVariant(
         key="bots",
-        filename_stem="HolyWarAnniversaryFinal_Bots",
-        base_title="Holy War: Anniversary Edition Final (Bots)",
+        filename_stem="HolyWars",
+        base_title="Holy Wars",
         script_dump="war3map_patched.j",
         unlimited_units=False,
     ),
 }
 
-OBSOLETE_MAP_GLOBS: tuple[str, ...] = ("HolyWar_Unlimited*.w3x",)
+OBSOLETE_MAP_GLOBS: tuple[str, ...] = (
+    "HolyWar_Unlimited*.w3x",
+    "HolyWarAnniversaryFinal_Bots*.w3x",
+)
 
 
 @dataclass(frozen=True)
