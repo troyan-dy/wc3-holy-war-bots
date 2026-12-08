@@ -15,17 +15,20 @@ from project_config import find_built_map, load_paths
 
 _PATHS = load_paths()
 ROOT = _PATHS.root
-BUILD_MAP = find_built_map("bots", paths=_PATHS)
 TEST_MAP = _PATHS.build_dir / "_live_tourn_test.w3x"
+
+
+def get_build_map() -> Path:
+    return find_built_map("bots", paths=_PATHS)
 JASS_DIR = _PATHS.jass_dir
 WC3_EXE = _PATHS.wc3_exe
-WC3_DIR = WC3_EXE.parents[1]
+WC3_DIR = WC3_EXE.parent.parent
 CMD_DATA = _PATHS.wc3_custom_data
 RESULT_FILE = CMD_DATA / "tourn_result.txt"
 
 
 def build_probe_map() -> None:
-    arch = ma.MPQArchive.open(BUILD_MAP)
+    arch = ma.MPQArchive.open(get_build_map())
     names = [n for n in arch.listfile() if n not in ("(listfile)", "(attributes)")]
     files = {n: arch.read(n) for n in names}
 

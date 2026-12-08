@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from datetime import date, datetime, timezone
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_bots_map import build as build_map, write_build_manifest
@@ -17,25 +19,24 @@ from project_config import (
     BASE_MAP_FILENAME,
     BASE_MAP_SHA256,
     VARIANTS,
+    VARIANT_CHOICES,
     ProjectPaths,
     SemVer,
     atomic_copy_file,
     atomic_write_text,
     file_sha256,
     git_info,
+    is_prunable_map_name,
     load_paths,
     read_version,
+    resolve_variant_keys,
     write_version,
 )
 from verify_map import verify_all
 
 
 def _resolve_variants(variant_arg: str) -> tuple[str, ...]:
-    if variant_arg == "all":
-        return tuple(VARIANTS.keys())
-    if variant_arg not in VARIANTS:
-        raise ValueError(f"Unknown variant: {variant_arg!r}")
-    return (variant_arg,)
+    return resolve_variant_keys(variant_arg)
 
 
 def _resolve_version(version_arg: str | None, paths: ProjectPaths) -> SemVer:
@@ -81,7 +82,10 @@ def bump_version_and_changelog(
         raise ValueError(f"Target version {target} must be greater than current {current}")
 
     rdate = release_date or date.today().isoformat()
-    text = changelog_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+    orig_changelog = changelog_file.read_text(encoding="utf-8")
+    text = orig_changelog.replace("\r\n", "\n")
+    if re.search(rf"^##\s+\[{re.escape(str(target))}\](?:\s|$)", text, flags=re.M):
+        raise ValueError(f"CHANGELOG already contains section for [{target}]")
     lines = text.splitlines()
 
     unrel_idx: int | None = None
@@ -115,26 +119,83 @@ def bump_version_and_changelog(
     updated_changelog = "\n".join(new_lines).rstrip() + "\n"
     if not dry_run:
         atomic_write_text(changelog_file, updated_changelog)
-        write_version(target, version_file)
+        try:
+            write_version(target, version_file)
+        except Exception:
+            atomic_write_text(changelog_file, orig_changelog)
+            raise
     return current, target
 
 
-def _find_prunable_files(target_dir: Path, variant_keys: tuple[str, ...], keep_names: set[str], base_map_resolved: Path) -> list[Path]:
+class _DeployLock:
+    """Exclusive file lock guarding deploy copy, prune, and deploy-state write."""
+
+    def __init__(self, lock_path: Path) -> None:
+        self.lock_path = lock_path
+        self.acquired = False
+
+    def __enter__(self) -> _DeployLock:
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(str(self.lock_path), os.O_CREAT | os.O_EXCL | os.O_RDWR)
+        except FileExistsError as exc:
+            raise RuntimeError(
+                f"Concurrent deploy blocked by existing lockfile: {self.lock_path}"
+            ) from exc
+        try:
+            os.write(fd, f"{os.getpid()}\n".encode("ascii"))
+        finally:
+            os.close(fd)
+        self.acquired = True
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        if self.acquired:
+            self.lock_path.unlink(missing_ok=True)
+
+
+def _find_prunable_files(
+    target_dir: Path,
+    variant_keys: tuple[str, ...],
+    keep_names: set[str],
+    base_map_resolved: Path,
+) -> list[Path]:
     if not target_dir.is_dir():
         return []
+    keep_norm = {os.path.normcase(n) for n in keep_names}
+    base_norm = os.path.normcase(BASE_MAP_FILENAME)
     candidates: dict[Path, Path] = {}
-    for key in variant_keys:
-        v = VARIANTS[key]
-        for pattern in (v.version_glob, v.legacy_filename):
-            for p in sorted(target_dir.glob(pattern)):
-                if not p.is_file():
-                    continue
-                if p.name in keep_names or p.name == BASE_MAP_FILENAME:
-                    continue
-                if p.resolve() == base_map_resolved:
-                    continue
-                candidates[p.resolve()] = p
+    for p in sorted(target_dir.iterdir()):
+        if not p.is_file():
+            continue
+        if not is_prunable_map_name(p.name, variant_keys):
+            continue
+        name_norm = os.path.normcase(p.name)
+        if name_norm in keep_norm or name_norm == base_norm:
+            continue
+        if p.resolve() == base_map_resolved:
+            continue
+        candidates[p.resolve()] = p
     return list(candidates.values())
+
+
+def _unique_archive_dest(archive_dir: Path, old_path: Path, old_sha: str) -> tuple[Path, bool]:
+    """Return (dest_path, should_move). Preserves distinct archives on hash mismatch."""
+    candidate = archive_dir / old_path.name
+    if not candidate.exists():
+        return candidate, True
+    if file_sha256(candidate) == old_sha:
+        return candidate, False
+    short = old_sha[:8]
+    n = 1
+    while True:
+        suffix = f"_{short}" if n == 1 else f"_{short}_{n}"
+        alt = archive_dir / f"{old_path.stem}{suffix}{old_path.suffix}"
+        if not alt.exists():
+            return alt, True
+        if file_sha256(alt) == old_sha:
+            return alt, False
+        n += 1
 
 
 def deploy_maps(
@@ -151,6 +212,9 @@ def deploy_maps(
     paths: ProjectPaths | None = None,
     skip_mcp: bool = False,
 ) -> dict:
+    if delete_old and not prune_old:
+        raise ValueError("--delete-old requires --prune-old")
+
     p = paths or load_paths(base_map=base_map)
     ver = _resolve_version(version, p)
     bdir = Path(build_dir) if build_dir else p.build_dir
@@ -159,69 +223,74 @@ def deploy_maps(
     base_resolved = orig_map.resolve()
 
     if verify_before and not dry_run:
-        verify_all(variant_keys, version=ver, build_dir=bdir, base_map=orig_map, skip_mcp=skip_mcp)
+        verify_all(variant_keys, version=ver, build_dir=bdir, base_map=orig_map, skip_mcp=skip_mcp, paths=p)
 
-    actions: list[dict[str, str]] = []
-    keep_names: set[str] = set()
-    for key in variant_keys:
-        v = VARIANTS[key]
-        src = bdir / v.filename(ver)
-        if not src.is_file():
-            raise FileNotFoundError(f"Missing built artifact for [{key}] v{ver}: {src}")
-        dest = dest_dir / v.filename(ver)
-        if dest.name == BASE_MAP_FILENAME or dest.resolve() == base_resolved:
-            raise ValueError(f"Refusing to overwrite protected base map: {dest}")
-        keep_names.add(dest.name)
-        src_sha = file_sha256(src)
-        if dest.is_file() and file_sha256(dest) == src_sha:
-            status = "up-to-date"
-        elif dry_run:
-            status = "would-deploy"
-        else:
-            atomic_copy_file(src, dest)
-            if file_sha256(dest) != src_sha:
-                raise RuntimeError(f"Post-copy SHA-256 mismatch at {dest}")
-            status = "deployed"
-        actions.append({
-            "variant": key,
-            "src": str(src),
-            "dest": str(dest),
-            "sha256": src_sha,
-            "status": status,
-        })
-
-    pruned: list[dict[str, str]] = []
-    if prune_old:
-        archive_dir = dest_dir / "_archive"
-        for old_path in _find_prunable_files(dest_dir, variant_keys, keep_names, base_resolved):
-            if delete_old:
-                if dry_run:
-                    pruned.append({"path": str(old_path), "action": "would-delete"})
-                else:
-                    old_path.unlink()
-                    pruned.append({"path": str(old_path), "action": "deleted"})
+    lock_ctx = nullcontext() if dry_run else _DeployLock(dest_dir / ".holywar-deploy.lock")
+    with lock_ctx:
+        actions: list[dict[str, str]] = []
+        keep_names: set[str] = set()
+        for key in variant_keys:
+            v = VARIANTS[key]
+            src = bdir / v.filename(ver)
+            if not src.is_file():
+                raise FileNotFoundError(f"Missing built artifact for [{key}] v{ver}: {src}")
+            dest = dest_dir / v.filename(ver)
+            if os.path.normcase(dest.name) == os.path.normcase(BASE_MAP_FILENAME) or dest.resolve() == base_resolved:
+                raise ValueError(f"Refusing to overwrite protected base map: {dest}")
+            keep_names.add(dest.name)
+            src_sha = file_sha256(src)
+            if dest.is_file() and file_sha256(dest) == src_sha:
+                status = "up-to-date"
+            elif dry_run:
+                status = "would-deploy"
             else:
-                archived_to = archive_dir / old_path.name
-                if dry_run:
-                    pruned.append({"path": str(old_path), "dest": str(archived_to), "action": "would-archive"})
-                else:
-                    archive_dir.mkdir(parents=True, exist_ok=True)
-                    if archived_to.exists():
-                        archived_to.unlink()
-                    shutil.move(str(old_path), str(archived_to))
-                    pruned.append({"path": str(old_path), "dest": str(archived_to), "action": "archived"})
+                atomic_copy_file(src, dest)
+                if file_sha256(dest) != src_sha:
+                    raise RuntimeError(f"Post-copy SHA-256 mismatch at {dest}")
+                status = "deployed"
+            actions.append({
+                "variant": key,
+                "src": str(src),
+                "dest": str(dest),
+                "sha256": src_sha,
+                "status": status,
+            })
 
-    report = {
-        "version": str(ver),
-        "dry_run": dry_run,
-        "target_dir": str(dest_dir),
-        "deployed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "actions": actions,
-        "pruned": pruned,
-    }
-    if not dry_run:
-        atomic_write_text(bdir / "deploy-state.json", json.dumps(report, indent=2) + "\n")
-    return report
+        pruned: list[dict[str, str]] = []
+        if prune_old:
+            archive_dir = dest_dir / "_archive"
+            for old_path in _find_prunable_files(dest_dir, variant_keys, keep_names, base_resolved):
+                if delete_old:
+                    if dry_run:
+                        pruned.append({"path": str(old_path), "action": "would-delete"})
+                    else:
+                        old_path.unlink()
+                        pruned.append({"path": str(old_path), "action": "deleted"})
+                else:
+                    if dry_run:
+                        archived_to = archive_dir / old_path.name
+                        pruned.append({"path": str(old_path), "dest": str(archived_to), "action": "would-archive"})
+                    else:
+                        archive_dir.mkdir(parents=True, exist_ok=True)
+                        old_sha = file_sha256(old_path)
+                        archived_to, should_move = _unique_archive_dest(archive_dir, old_path, old_sha)
+                        if should_move:
+                            shutil.move(str(old_path), str(archived_to))
+                        else:
+                            old_path.unlink()
+                        pruned.append({"path": str(old_path), "dest": str(archived_to), "action": "archived"})
+
+        report = {
+            "version": str(ver),
+            "dry_run": dry_run,
+            "target_dir": str(dest_dir),
+            "deployed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "actions": actions,
+            "pruned": pruned,
+        }
+        if not dry_run:
+            atomic_write_text(bdir / "deploy-state.json", json.dumps(report, indent=2) + "\n")
+        return report
 
 
 def verify_checksums_file(sums_path: Path) -> list[tuple[str, str]]:
@@ -274,6 +343,7 @@ def package_release(
                 out_dir=p.build_dir,
                 base_map=p.base_map,
                 verify_base_hash=not allow_unverified_base,
+                paths=p,
             )
         write_build_manifest(p.build_dir, ver, built_paths, p.base_map, p.root)
     else:
@@ -283,15 +353,13 @@ def package_release(
                 raise FileNotFoundError(f"Missing built artifact for [{key}] v{ver}: {built_paths[key]}")
 
     if not skip_verify:
-        verify_all(variant_keys, version=ver, build_dir=p.build_dir, base_map=p.base_map, skip_mcp=skip_mcp)
+        verify_all(variant_keys, version=ver, build_dir=p.build_dir, base_map=p.base_map, skip_mcp=skip_mcp, paths=p)
 
     notes = extract_changelog_section(p.changelog_file.read_text(encoding="utf-8"), ver)
     release_dir = p.dist_dir / ver.tag
-    staging_dir = p.dist_dir / f".staging-{ver.tag}"
-    if staging_dir.exists():
-        shutil.rmtree(staging_dir)
     p.dist_dir.mkdir(parents=True, exist_ok=True)
-    staging_dir.mkdir(parents=True, exist_ok=True)
+    staging_dir = Path(tempfile.mkdtemp(prefix=f".staging-{ver.tag}-", dir=str(p.dist_dir)))
+    backup_dir: Path | None = None
 
     try:
         checksum_lines: list[str] = []
@@ -327,9 +395,15 @@ def package_release(
         verify_checksums_file(staging_dir / "SHA256SUMS.txt")
 
         if release_dir.exists():
-            shutil.rmtree(release_dir)
+            backup_dir = Path(tempfile.mkdtemp(prefix=f".backup-{ver.tag}-", dir=str(p.dist_dir)))
+            backup_dir.rmdir()
+            os.replace(release_dir, backup_dir)
         os.replace(staging_dir, release_dir)
+        if backup_dir is not None and backup_dir.exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
     except Exception:
+        if backup_dir is not None and backup_dir.exists() and not release_dir.exists():
+            os.replace(backup_dir, release_dir)
         if staging_dir.exists():
             shutil.rmtree(staging_dir, ignore_errors=True)
         raise
@@ -426,6 +500,20 @@ def plan_github_publish(
     tag_res = _run_git(["rev-list", "-n", "1", f"refs/tags/{ver.tag}"], p.root)
     tag_commit = tag_res.stdout.strip() if tag_res.returncode == 0 and tag_res.stdout.strip() else None
 
+    remote_tag_commit: str | None = None
+    if origin_url:
+        ls_res = _run_git(
+            ["ls-remote", "--tags", "origin", f"refs/tags/{ver.tag}", f"refs/tags/{ver.tag}^{{}}"],
+            p.root,
+        )
+        if ls_res.returncode == 0:
+            refs: dict[str, str] = {}
+            for line in ls_res.stdout.splitlines():
+                if "\t" in line:
+                    sha, ref = line.split("\t", 1)
+                    refs[ref.strip()] = sha.strip()
+            remote_tag_commit = refs.get(f"refs/tags/{ver.tag}^{{}}") or refs.get(f"refs/tags/{ver.tag}")
+
     cmd = [
         "gh",
         "release",
@@ -433,7 +521,7 @@ def plan_github_publish(
         ver.tag,
         *artifact_paths,
         "--title",
-        f"Holy War {ver.tag}",
+        f"Holy Wars {ver.tag}",
         "--notes-file",
         str(notes_path),
     ]
@@ -447,6 +535,7 @@ def plan_github_publish(
         "verified_files": [{"filename": fn, "sha256": sha} for fn, sha in verified_files],
         "origin_url": origin_url,
         "tag_commit": tag_commit,
+        "remote_tag_commit": remote_tag_commit,
         "command": cmd,
         "executed": False,
     }
@@ -455,6 +544,12 @@ def plan_github_publish(
             raise RuntimeError("Cannot publish: git remote 'origin' is not configured")
         if not tag_commit:
             raise RuntimeError(f"Cannot publish: local git tag {ver.tag} does not exist")
+        if not remote_tag_commit:
+            raise RuntimeError(f"Cannot publish: git tag {ver.tag} is not pushed to origin")
+        if remote_tag_commit != tag_commit:
+            raise RuntimeError(
+                f"Cannot publish: origin tag {ver.tag} ({remote_tag_commit}) differs from local tag ({tag_commit})"
+            )
         subprocess.run(cmd, cwd=str(p.root), check=True)
         plan["executed"] = True
     return plan
@@ -534,18 +629,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="Show version, git, build, dist, and WC3 deploy status")
 
-    p_build = sub.add_parser("build", help="Build version-stamped .w3x map variants")
-    p_build.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_build = sub.add_parser("build", help="Build version-stamped .w3x map")
+    p_build.add_argument("--variant", choices=VARIANT_CHOICES, default="all")
     p_build.add_argument("--version", default=None)
     p_build.add_argument("--allow-unverified-base", action="store_true")
 
-    p_ver = sub.add_parser("verify", help="Run read-only verification on built maps")
-    p_ver.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_ver = sub.add_parser("verify", help="Run read-only verification on built map")
+    p_ver.add_argument("--variant", choices=VARIANT_CHOICES, default="all")
     p_ver.add_argument("--version", default=None)
     p_ver.add_argument("--skip-mcp", action="store_true")
 
-    p_dep = sub.add_parser("deploy", help="Idempotently deploy verified maps to WC3 Maps dir")
-    p_dep.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_dep = sub.add_parser("deploy", help="Idempotently deploy verified map to WC3 Maps dir")
+    p_dep.add_argument("--variant", choices=VARIANT_CHOICES, default="all")
     p_dep.add_argument("--version", default=None)
     p_dep.add_argument("--target-dir", type=Path, default=None)
     p_dep.add_argument("--prune-old", action="store_true")
@@ -555,7 +650,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dep.add_argument("--skip-mcp", action="store_true")
 
     p_pkg = sub.add_parser("package", help="Build, verify, and package dist/vX.Y.Z/")
-    p_pkg.add_argument("--variant", choices=("bots", "unlimited", "all"), default="all")
+    p_pkg.add_argument("--variant", choices=VARIANT_CHOICES, default="all")
     p_pkg.add_argument("--version", default=None)
     p_pkg.add_argument("--skip-build", action="store_true")
     p_pkg.add_argument("--skip-verify", action="store_true")
@@ -591,7 +686,14 @@ def main(argv: list[str] | None = None) -> int:
         ver = _resolve_version(args.version, paths)
         keys = _resolve_variants(args.variant)
         built = {
-            k: build_map(k, version=ver, out_dir=paths.build_dir, base_map=paths.base_map, verify_base_hash=not args.allow_unverified_base)
+            k: build_map(
+                k,
+                version=ver,
+                out_dir=paths.build_dir,
+                base_map=paths.base_map,
+                verify_base_hash=not args.allow_unverified_base,
+                paths=paths,
+            )
             for k in keys
         }
         mpath = write_build_manifest(paths.build_dir, ver, built, paths.base_map, paths.root)
@@ -600,7 +702,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "verify":
         ver = _resolve_version(args.version, paths)
-        verify_all(_resolve_variants(args.variant), version=ver, build_dir=paths.build_dir, base_map=paths.base_map, skip_mcp=args.skip_mcp)
+        verify_all(
+            _resolve_variants(args.variant),
+            version=ver,
+            build_dir=paths.build_dir,
+            base_map=paths.base_map,
+            skip_mcp=args.skip_mcp,
+            paths=paths,
+        )
         return 0
 
     if args.cmd == "deploy":
