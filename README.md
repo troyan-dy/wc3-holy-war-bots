@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/troyan-dy/wc3-holy-war-bots?style=flat-square)](https://github.com/troyan-dy/wc3-holy-war-bots/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/troyan-dy/wc3-holy-war-bots/test.yml?branch=main&label=tests&style=flat-square)](https://github.com/troyan-dy/wc3-holy-war-bots/actions/workflows/test.yml)
 ![Warcraft III](https://img.shields.io/badge/Warcraft%20III-1.31.1-blue?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
 <img src="data/art/loading_screen.png" alt="Holy Wars loading screen" width="760">
@@ -43,7 +43,7 @@ Automated build, verification, and release pipeline for the custom Warcraft III 
 
 ### Prerequisites
 
-- Python 3.12 with `Pillow`
+- Python 3.12+ with `Pillow`
 - `wc3mcp` cached in `AppData\Local\uv\cache\archive-v0` (used by BLP encoding and MPQ parity checks)
 - Node.js with `npx` for `wc3-mcp` validation (`--skip-mcp` bypasses it)
 - Unmodified `HolyWarAnniversaryFinal.w3x` matching SHA-256 `66bbd7bafa313a6cae14b003654a9e69331f9317373527d91a6e674f25c9bfc0`
