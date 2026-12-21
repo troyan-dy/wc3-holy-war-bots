@@ -243,7 +243,7 @@ def check_tournament_schedule(map_path: Path) -> None:
         assert len(set(pair_counts.values())) == 1, f"Uneven pairings for n={n}: {pair_counts}"
 
         cycle_len = len(cycle_strs)
-        for spd, expected_rounds in speed_targets.items():
+        for _spd, expected_rounds in speed_targets.items():
             cycles = expected_rounds // cycle_len
             assert cycles * cycle_len == expected_rounds
             em_total = expected_rounds + (45 // cycle_len) * cycle_len
@@ -265,7 +265,7 @@ def check_custom_art(map_path: Path, orig_map: Path = ORIG_MAP) -> None:
 
     magic, comp, alpha_bits, w, h, pic_type, has_mips = struct.unpack_from("<4sIIIIII", blp_bytes, 0)
     mip_lens = struct.unpack_from("<16I", blp_bytes, 92)
-    active_mips = sum(1 for l in mip_lens if l > 0)
+    active_mips = sum(1 for mip_len in mip_lens if mip_len > 0)
     assert magic == b"BLP1" and comp == 0 and alpha_bits == 8, (magic, comp, alpha_bits)
     assert (w, h) == (512, 512) and pic_type == 4 and has_mips == 1 and active_mips == 10, (w, h, pic_type, has_mips, active_mips)
 
@@ -462,8 +462,8 @@ def check_runtime_unlimited(
     assert wts.count("(Normal Mode)") == 27, f"Expected 27 (Normal Mode) tooltips, got {wts.count('(Normal Mode)')}"
 
     print(
-        f"[PASS] Runtime Unlimited checks verified: 578 w3u units (+h99U, exact 68 udep='h99U', hrdh+A99U), "
-        f"lossless w3a/w3u diff, 27 Normal Mode tooltips, JASS runtime toggle & -unlim wired"
+        "[PASS] Runtime Unlimited checks verified: 578 w3u units (+h99U, exact 68 udep='h99U', hrdh+A99U), "
+        "lossless w3a/w3u diff, 27 Normal Mode tooltips, JASS runtime toggle & -unlim wired"
     )
 
 
